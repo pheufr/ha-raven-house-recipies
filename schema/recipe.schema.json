@@ -1,0 +1,517 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/recipe-library/schemas/recipe.schema.json",
+  "title": "Recipe Library Recipe",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "status",
+    "classification",
+    "yield",
+    "timing",
+    "ingredients",
+    "instructions",
+    "metadata"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "active",
+        "archived"
+      ]
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "cuisine": {
+          "type": "string"
+        },
+        "course": {
+          "enum": [
+            "breakfast",
+            "brunch",
+            "starter",
+            "main",
+            "side",
+            "dessert",
+            "snack",
+            "drink",
+            "other"
+          ]
+        }
+      }
+    },
+    "yield": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quantity",
+        "unit"
+      ],
+      "properties": {
+        "quantity": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": [
+            "servings",
+            "portions",
+            "pieces",
+            "loaves",
+            "cakes",
+            "batches",
+            "other"
+          ]
+        },
+        "unit_label": {
+          "type": "string"
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prep_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cook_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rest_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_minutes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ingredients": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    },
+    "instructions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/section"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "tip",
+              "variation",
+              "warning",
+              "household_note",
+              "other"
+            ]
+          },
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "nutrition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "basis"
+      ],
+      "properties": {
+        "basis": {
+          "enum": [
+            "per_serving",
+            "per_100g",
+            "whole_recipe"
+          ]
+        },
+        "energy_kcal": {
+          "type": "number",
+          "minimum": 0
+        },
+        "protein_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "carbohydrate_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sugars_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fat_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "saturates_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fibre_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "salt_g": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        },
+        "calculated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "dietary": {
+      "type": "object",
+      "properties": {
+        "vegetarian": {
+          "type": "boolean"
+        },
+        "vegan": {
+          "type": "boolean"
+        },
+        "gluten_free": {
+          "type": "boolean"
+        },
+        "dairy_free": {
+          "type": "boolean"
+        },
+        "nut_free": {
+          "type": "boolean"
+        },
+        "allergens": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "properties": {
+        "primary_image": {
+          "type": "string"
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/media"
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "original",
+            "website",
+            "book",
+            "magazine",
+            "person",
+            "app_import",
+            "other"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "author": {
+          "type": "string"
+        },
+        "imported_from": {
+          "type": "string"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "created_at",
+        "updated_at",
+        "revision"
+      ],
+      "properties": {
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_by": {
+          "type": "string"
+        },
+        "updated_by": {
+          "type": "string"
+        },
+        "contributors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "items"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ingredient"
+          }
+        }
+      }
+    },
+    "ingredient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "ingredient_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quantity": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "g",
+                "kg",
+                "ml",
+                "l",
+                "tsp",
+                "tbsp",
+                "each",
+                "pinch",
+                "clove",
+                "slice",
+                "sprig",
+                "can",
+                "jar",
+                "pack",
+                "to_taste"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quantity_text": {
+          "type": "string"
+        },
+        "preparation": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "substitutions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "steps"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timer_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "temperature_c": {
+          "type": "number"
+        },
+        "equipment": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ingredient_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "image": {
+          "type": "string"
+        },
+        "tip": {
+          "type": "string"
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "primary",
+            "step",
+            "finished_dish",
+            "source_scan",
+            "other"
+          ]
+        }
+      }
+    }
+  }
+}
