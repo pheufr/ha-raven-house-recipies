@@ -19,7 +19,9 @@ Record = dict[str, Any]
 EditorState = dict[str, Any]
 
 MAX_ROWS = 300
+IMPORT_ROW_FIELDS = ("import_original", "import_flags", "import_note")
 ITEM_FIELDS = (
+    *IMPORT_ROW_FIELDS,
     "quantity",
     "unit",
     "quantity_text",
@@ -30,7 +32,16 @@ ITEM_FIELDS = (
     "notes",
     "ingredient_id",
 )
-STEP_FIELDS = ("text", "timer_minutes", "temperature_c", "equipment", "tip", "image", "ingredient_refs")
+STEP_FIELDS = (
+    *IMPORT_ROW_FIELDS,
+    "text",
+    "timer_minutes",
+    "temperature_c",
+    "equipment",
+    "tip",
+    "image",
+    "ingredient_refs",
+)
 NOTE_FIELDS = ("text", "type", "author", "created_at")
 TIMING_FIELDS = ("prep_minutes", "cook_minutes", "rest_minutes", "total_minutes")
 SOURCE_FIELDS = ("type", "name", "url", "author", "attribution")
@@ -77,6 +88,8 @@ def blank_state(choices: Mapping[str, list[str]]) -> EditorState:
     return {
         "id": "",
         "expected_revision": "",
+        "import_job": "",
+        "import_index": "",
         "name": "",
         "description": "",
         "status": "active",
@@ -106,8 +119,9 @@ def state_from_recipe(recipe: Record, choices: Mapping[str, list[str]]) -> Edito
     timing = recipe.get("timing") or {}
     recipe_yield = recipe.get("yield") or {}
     state.update(
-        id=recipe["id"],
-        expected_revision=str(recipe["metadata"]["revision"]),
+        # A draft from an import has no id or audit fields yet.
+        id=recipe.get("id", ""),
+        expected_revision=str((recipe.get("metadata") or {}).get("revision", "")),
         name=recipe.get("name", ""),
         description=recipe.get("description", ""),
         status=recipe.get("status", "active"),
@@ -128,6 +142,7 @@ def state_from_recipe(recipe: Record, choices: Mapping[str, list[str]]) -> Edito
             "name": group.get("name", ""),
             "items": [
                 {
+                    **_blank_item(),
                     "quantity": _exact(item.get("quantity")),
                     "unit": item.get("unit") or "",
                     "quantity_text": item.get("quantity_text", ""),
@@ -149,6 +164,7 @@ def state_from_recipe(recipe: Record, choices: Mapping[str, list[str]]) -> Edito
             "name": section.get("name", ""),
             "steps": [
                 {
+                    **_blank_step(),
                     "text": step.get("text", ""),
                     "timer_minutes": _number_text(step["timer_seconds"] / 60)
                     if "timer_seconds" in step
@@ -191,7 +207,8 @@ def state_from_form(form: Mapping[str, Any], choices: Mapping[str, list[str]]) -
         return min(int(raw), MAX_ROWS) if raw.isdigit() else 0
 
     state = blank_state(choices)
-    for key in ("id", "expected_revision", "name", "description", "status", "categories", "tags", "cuisine",
+    for key in ("id", "expected_revision", "import_job", "import_index", "name", "description", "status",
+                "categories", "tags", "cuisine",
                 "course", "yield_quantity", "yield_unit", "yield_unit_label", "allergens", "primary_image",
                 *TIMING_FIELDS):  # fmt: skip
         state[key] = text(key)

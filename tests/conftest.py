@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import copy
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -96,4 +97,60 @@ def client(settings: Settings) -> Iterator[TestClient]:
 def anonymous(settings: Settings) -> Iterator[TestClient]:
     """Requests through Ingress that carry no user identity."""
     with TestClient(create_app(settings), client=(SUPERVISOR_INGRESS_PROXY, 40000)) as test_client:
+        yield test_client
+
+
+SAM_HEADERS = {
+    "X-Remote-User-Id": "7c9e6679742540de944be07fc1f90ae7",
+    "X-Remote-User-Name": "sam",
+    "X-Remote-User-Display-Name": "Sam",
+}
+
+
+class AiHarness:
+    """An app whose AI provider and web fetcher are stand-ins. Alex is an administrator; Sam is not."""
+
+    def __init__(self, settings: Settings, provider: Any, fetcher: Any = None) -> None:
+        self.settings = Settings(data_dir=settings.data_dir, admin_users=frozenset({ALEX_ID}))
+        self.provider = provider
+        self.app = create_app(
+            self.settings,
+            ai_provider_factory=lambda _: self.provider,
+            url_fetcher=fetcher,
+            ai_run_inline=True,
+        )
+
+    @contextlib.contextmanager
+    def client(self, headers: dict[str, str] | None = ALEX_HEADERS) -> Iterator[TestClient]:
+        """A browser session for one user. The app itself is started once, by the `ai` fixture."""
+        yield TestClient(self.app, client=(SUPERVISOR_INGRESS_PROXY, 40000), headers=headers or {})
+
+    def csrf(self, client: TestClient) -> str:
+        return str(client.get("/api/admin/ai").json()["csrf_token"])
+
+    def enable(self, client: TestClient, key: str) -> None:
+        headers = {"X-CSRF-Token": self.csrf(client)}
+        assert client.put("/api/admin/ai/key", json={"api_key": key}, headers=headers).status_code == 200
+        assert client.put("/api/admin/ai", json={"enabled": True}, headers=headers).status_code == 200
+
+
+def start(harness: AiHarness) -> Iterator[AiHarness]:
+    with TestClient(harness.app, client=(SUPERVISOR_INGRESS_PROXY, 40000)):
+        yield harness
+
+
+@pytest.fixture
+def ai(settings: Settings) -> Iterator[AiHarness]:
+    from tests.ai_helpers import FakeProvider
+
+    yield from start(AiHarness(settings, FakeProvider()))
+
+
+@pytest.fixture
+def ai_client(ai: AiHarness) -> Iterator[TestClient]:
+    """Alex, an administrator, with AI import switched on."""
+    from tests.ai_helpers import API_KEY
+
+    with ai.client() as test_client:
+        ai.enable(test_client, API_KEY)
         yield test_client

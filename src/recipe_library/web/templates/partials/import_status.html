@@ -1,0 +1,11 @@
+<div id="import-status" class="panel import-status"
+     {% if not job.finished %}hx-get="import-recipe/jobs/{{ job.id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if job.status == "failed" %}
+  <p class="banner banner-error" role="alert">{{ job.error.message }}</p>
+  {% elif job.status == "ready" %}
+  <p role="status">Ready to review.</p>
+  {% else %}
+  <p role="status"><span class="spinner" aria-hidden="true"></span> {{ job.stage_label }}…</p>
+  <p class="hint">You can leave this page open. Nothing is saved until you have reviewed the result.</p>
+  {% endif %}
+</div>

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Import recipe{% endblock %}
+{% block content %}
+<h1>Import a recipe</h1>
+{% if error %}<p class="banner banner-error" role="alert">{{ error }}</p>{% endif %}
+{% if not ai.available %}
+<p class="banner banner-warn" role="status">{{ ai.unavailable_reason }}
+  Web addresses can still be imported when the page carries its own recipe data.
+  {% if is_admin %}<a href="admin/ai">Open the AI settings</a>.{% endif %}</p>
+{% endif %}
+<p>The recipe is read from your source and shown for you to check and correct. Nothing is saved until you save it.</p>
+
+<div class="import-methods">
+  <section class="panel" aria-labelledby="import-url-heading">
+    <h2 id="import-url-heading">Web address</h2>
+    <form method="post" action="import-recipe" enctype="multipart/form-data">
+      <label class="field">Address of the recipe page
+        <input type="url" name="url" placeholder="https://" inputmode="url" autocomplete="off" required>
+      </label>
+      <button type="submit" class="button-primary">Import from the web</button>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="import-file-heading">
+    <h2 id="import-file-heading">Photo or PDF</h2>
+    <form method="post" action="import-recipe" enctype="multipart/form-data">
+      <label class="field">Take or choose a photo, a screenshot or a PDF
+        <input type="file" name="files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple required{% if not ai.available %} disabled{% endif %}>
+      </label>
+      <p class="hint">Several photos are read together as pages of one recipe. Up to {{ ai.max_upload_mb }} MB;
+        PDFs up to {{ ai.max_pdf_pages }} pages.</p>
+      <button type="submit" class="button-primary"{% if not ai.available %} disabled{% endif %}>Import from a file</button>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="import-text-heading">
+    <h2 id="import-text-heading">Pasted text</h2>
+    <form method="post" action="import-recipe" enctype="multipart/form-data">
+      <label class="field">Paste the recipe
+        <textarea name="text" rows="8" required{% if not ai.available %} disabled{% endif %}></textarea>
+      </label>
+      <button type="submit" class="button-primary"{% if not ai.available %} disabled{% endif %}>Import pasted text</button>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="import-many-heading">
+    <h2 id="import-many-heading">Several recipes in one document</h2>
+    <form method="post" action="import-recipe" enctype="multipart/form-data">
+      <input type="hidden" name="multiple" value="on">
+      <label class="field">A PDF or photos holding more than one recipe
+        <input type="file" name="files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple required{% if not ai.available %} disabled{% endif %}>
+      </label>
+      <p class="hint">You will get a list of the recipes found and can import them one at a time.</p>
+      <button type="submit" class="button-primary"{% if not ai.available %} disabled{% endif %}>Find the recipes</button>
+    </form>
+  </section>
+</div>
+
+<p class="muted">{% if ai.available %}Photos, PDFs, pasted text and pages without recipe data are sent to OpenAI to be
+  read. Only the source you import is sent, never your library.{% endif %}
+  To bring in recipes from another app or a library file, use <a href="import">Import / export</a>.</p>
+{% endblock %}

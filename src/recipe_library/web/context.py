@@ -13,10 +13,13 @@ from fastapi.templating import Jinja2Templates
 from recipe_library import __version__
 from recipe_library.config import Settings
 from recipe_library.ingress import Identity
+from recipe_library.services.ai_import.extraction import AiImportService
+from recipe_library.services.ai_import.settings import AiSettingsStore
 from recipe_library.services.import_export.service import ImportExportService
 from recipe_library.services.library import LibraryService
 from recipe_library.services.scaling import format_amount, unit_label
 from recipe_library.services.validation import SchemaRegistry
+from recipe_library.web.authz import is_admin
 
 NOTICES = {
     "saved": "Recipe saved.",
@@ -34,6 +37,12 @@ NOTICES = {
     "backup-deleted": "Backup deleted.",
     "reindexed": "Search index rebuilt from the recipe files.",
     "restored-library": "Library restored. A safety backup of the previous library was kept.",
+    "imported": "Recipe imported.",
+    "imported-more": "Recipe imported. Choose another recipe from this source, or finish.",
+    "import-cancelled": "Import cancelled. Nothing was saved.",
+    "ai-settings-saved": "AI settings saved.",
+    "ai-key-saved": "API key saved. It takes effect straight away.",
+    "ai-key-removed": "API key removed. AI import is now switched off.",
 }
 
 
@@ -44,6 +53,8 @@ class AppContext:
     library: LibraryService
     transfers: ImportExportService
     templates: Jinja2Templates
+    ai_settings: AiSettingsStore
+    ai_import: AiImportService
 
 
 def get_context(request: Request) -> AppContext:
@@ -89,6 +100,7 @@ def render(request: Request, template: str, status_code: int = 200, **context: A
         "is_htmx": request.headers.get("hx-request") == "true",
         "choices": app.registry.choices,
         "member_label": app.library.member_label,
+        "is_admin": is_admin(app.settings, identity),
         **context,
     }
     return app.templates.TemplateResponse(request, template, values, status_code=status_code)

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Importing{% endblock %}
+{% block head %}{% if not job.finished %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}{% endblock %}
+{% block content %}
+<h1>Import recipe</h1>
+<p class="muted">Source: {{ job.source.page_title or job.source.label }}</p>
+
+{% if job.status != "ready" %}
+{% include "partials/import_status.html" %}
+{% if job.status == "failed" %}
+<div class="actions">
+  <a class="button button-primary" href="import-recipe">Try again</a>
+</div>
+{% else %}
+<form method="post" action="import-recipe/jobs/{{ job.id }}/cancel">
+  <button type="submit">Cancel import</button>
+</form>
+{% endif %}
+
+{% else %}
+{% for notice_text in job.notices %}<p class="banner banner-warn" role="status">{{ notice_text }}</p>{% endfor %}
+<p>{{ drafts | length }} recipe{{ "" if drafts | length == 1 else "s" }} found
+  {% if job.method == "structured-data" %}in the page's own recipe data (no AI was needed).{% else %}by the AI{% if job.model %} ({{ job.model }}){% endif %}.{% endif %}
+  Choose one to review. Nothing is saved until you save it yourself.</p>
+<ul class="list-index import-choices">
+  {% for draft in drafts %}
+  <li>
+    <strong>{{ draft.title }}</strong>
+    <span class="muted">{{ draft.ingredients }} ingredients, {{ draft.steps }} steps{% if draft.reference %} · {{ draft.reference }}{% endif %}</span>
+    {% if draft.duplicates %}<span class="badge badge-warn">possible duplicate</span>{% endif %}
+    {% if draft.saved_recipe_id %}
+    <span class="badge badge-ok">Imported</span> <a href="recipes/{{ draft.saved_recipe_id }}">Open the recipe</a>
+    {% else %}
+    <a class="button" href="import-recipe/jobs/{{ job.id }}/recipes/{{ draft.index }}">Review and import</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<form method="post" action="import-recipe/jobs/{{ job.id }}/cancel"
+      data-confirm="Finish with this source? Recipes you have not imported from it are discarded.">
+  <button type="submit">{{ "Finish" if drafts | length > remaining | length else "Cancel import" }}</button>
+</form>
+{% endif %}
+{% endblock %}

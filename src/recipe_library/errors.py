@@ -71,3 +71,11 @@ class BadRequestError(LibraryError):
 
 class UnsupportedError(LibraryError):
     pass
+
+
+class UnauthenticatedError(LibraryError):
+    """The request carries no Home Assistant identity, and the action needs one."""
+
+
+class ForbiddenError(LibraryError):
+    """The identified user is not allowed to do this."""

@@ -23,6 +23,7 @@ to the release.)
 5. Install Recipe Library, start it and open its Web UI. The first install builds the image on the device and needs internet access to download the base image and Python packages.
 6. Optionally enable Show in sidebar.
 7. Test create/edit, restart persistence, second-user attribution, mobile access over the existing Home Assistant remote URL, and ZIP export.
+8. Optional, for AI-assisted import: on the app's Configuration tab add the Home Assistant user names or user IDs of the people who may manage it under Administrators, and restart the app. Those users then see an Administration link in the app, where the OpenAI API key is entered, tested and enabled. The key is stored in the app's `/data`, so Home Assistant backups of the app contain it.
 
 The app's `/data` is persistent and managed by Supervisor. Do not expose the app port directly or port-forward it. Use the existing secure Home Assistant remote access method.
 
@@ -43,3 +44,7 @@ This version has been built and run as a container on amd64 only. Before relying
 the device itself: that the image builds for aarch64, that the app starts under the shipped
 AppArmor profile (`apparmor.txt`), and the tests in step 7 through real Ingress. If the app does
 not start, look for AppArmor denials in the Supervisor and host logs first.
+
+AI-assisted import makes outbound connections (to OpenAI and to web pages being imported). It has
+been tested against stand-ins, not the real OpenAI API and not from inside Home Assistant. After
+adding a key, use Test connection; a network failure there may also be an AppArmor denial.

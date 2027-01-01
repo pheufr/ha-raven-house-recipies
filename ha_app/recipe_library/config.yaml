@@ -1,5 +1,5 @@
 name: Recipe Library
-version: "0.1.0"
+version: "0.2.0"
 slug: recipe_library
 description: Shared household recipe library
 url: https://github.com/pheufr/ha-raven-house-recipies
@@ -17,3 +17,8 @@ panel_admin: false
 map:
   - type: data
     read_only: false
+options:
+  admin_users: []
+schema:
+  admin_users:
+    - str

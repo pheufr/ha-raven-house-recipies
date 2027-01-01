@@ -35,6 +35,13 @@ python scripts/package_ha_app.py   # builds dist/recipe_library/ for Home Assist
 - **Nutrition**: a missing value is not zero. Do not derive values (for example salt from sodium).
 - **Imports never overwrite a possible duplicate** without an explicit per-record decision, and
   nothing is written before the user confirms a preview.
+- **AI import never saves on its own.** Only `AiImportService.save`, reached from the review form,
+  writes a recipe. AI output is untrusted: validate it against the intermediate schema, then map it
+  with deterministic code. Never let the AI do arithmetic or fill gaps; missing stays missing.
+- **The OpenAI API key** lives only in `<data>/secrets/openai_api_key`. Never return, log, export,
+  template or test-fixture a real key, and never add an environment variable or build argument for it.
+- **Administrative routes** use `require_admin` and `check_csrf` from `web/authz.py`.
+- **Server-side fetches of user-supplied URLs** go through `UrlFetcher`, which blocks non-public addresses.
 - **Do not invent third-party formats.** An adapter needs documented formats or real export
   fixtures; otherwise mark the direction unsupported in its `Capabilities`.
 
@@ -47,4 +54,5 @@ python scripts/package_ha_app.py   # builds dist/recipe_library/ for Home Assist
 - Keep the app version in `src/recipe_library/__init__.py` and `ha_app/recipe_library/config.yaml`
   identical (a test checks this).
 - Tests use `fastapi.testclient.TestClient` with the Supervisor proxy address as the peer; see
-  `tests/conftest.py`.
+  `tests/conftest.py`. AI tests use `FakeProvider` or a fake HTTP transport (`tests/ai_helpers.py`);
+  no test may call the real OpenAI API.
