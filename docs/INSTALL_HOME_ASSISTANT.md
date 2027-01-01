@@ -1,50 +1,60 @@
-# Home Assistant Green installation notes
+# Installing and updating on Home Assistant
 
-## Build the app folder
+Recipe Library is installed from this GitHub repository, which is a Home Assistant app repository.
+Home Assistant downloads a ready-made image; nothing is built on your device and no files are copied by hand.
 
-Home Assistant builds a local app from the folder that holds its `config.yaml`, so that folder
-must contain everything the Dockerfile needs. On a computer with Python 3.12+ and this repository:
-
-```sh
-python scripts/package_ha_app.py
-```
-
-This writes `dist/recipe_library/`: the files from `ha_app/recipe_library/` plus `app/` with the
-application wheel and its hash-locked `requirements.txt`. (`--zip` also writes
-`dist/recipe_library-<version>.zip`. Tagging a release `v<version>` on GitHub attaches the same ZIP
-to the release.)
-
-## Install
+## First installation
 
 1. Take a full Home Assistant backup.
-2. Install Samba share or Studio Code Server to access files.
-3. Copy the contents of `dist/recipe_library/` into `local_apps/recipe_library/` so `config.yaml` is directly inside that folder.
-4. Open Settings → Apps → Install app. Reload/check the local app repository if needed.
-5. Install Recipe Library, start it and open its Web UI. The first install builds the image on the device and needs internet access to download the base image and Python packages.
-6. Optionally enable Show in sidebar.
-7. Test create/edit, restart persistence, second-user attribution, mobile access over the existing Home Assistant remote URL, and ZIP export.
-8. Optional, for AI-assisted import: on the app's Configuration tab add the Home Assistant user names or user IDs of the people who may manage it under Administrators, and restart the app. Those users then see an Administration link in the app, where the OpenAI API key is entered, tested and enabled. The key is stored in the app's `/data`, so Home Assistant backups of the app contain it.
+2. In Home Assistant open **Settings → Apps**.
+3. Add this repository using its address:
+   `https://github.com/pheufr/ha-raven-house-recipies`
+4. Refresh the app repository.
+5. Select **Recipe Library** and install it. This downloads the pre-built image, so the device needs
+   internet access.
+6. Start the app and open its Web UI.
+7. Optionally turn on **Show in sidebar**.
 
-The app's `/data` is persistent and managed by Supervisor. Do not expose the app port directly or port-forward it. Use the existing secure Home Assistant remote access method.
+To use AI-assisted import, see "Setting it up" in the app's Documentation tab
+([`recipe_library/DOCS.md`](../recipe_library/DOCS.md)).
 
-## Update
+## Updating
 
-A GitHub source update does not automatically update a locally copied app. To update:
+1. Refresh the Recipe Library repository in Home Assistant.
+2. When a new version is shown, select **Update**.
 
-1. Download the library ZIP from the app's Settings page as a precaution.
-2. Get the new source, check that `version` in `ha_app/recipe_library/config.yaml` has increased, and run `python scripts/package_ha_app.py` again.
-3. Replace the contents of `local_apps/recipe_library/` with the new `dist/recipe_library/`.
-4. Reload the app store so Home Assistant notices the new version, then update (or rebuild) the app from its page.
+Your recipes, meal plans, shopping lists, photos, settings and the stored OpenAI key are in the
+app's `/data` storage, which Home Assistant keeps across updates, restarts and reinstalls of the
+image. Take a Home Assistant backup before a major release (a change in the first number of the
+version).
 
-The library in `/data` is kept across updates and rebuilds.
+Do not expose the app's port or port-forward to it. Use your existing secure Home Assistant remote access.
 
-## Not yet verified
+## What has and has not been verified
 
-This version has been built and run as a container on amd64 only. Before relying on it, check on
-the device itself: that the image builds for aarch64, that the app starts under the shipped
-AppArmor profile (`apparmor.txt`), and the tests in step 7 through real Ingress. If the app does
-not start, look for AppArmor denials in the Supervisor and host logs first.
+Checked in GitHub Actions on every change: the image builds for both `aarch64` and `amd64`, the
+container starts, answers its health check, refuses connections that do not come from Home
+Assistant, and keeps its data when the container is replaced. The `aarch64` check runs under
+emulation.
 
-AI-assisted import makes outbound connections (to OpenAI and to web pages being imported). It has
-been tested against stand-ins, not the real OpenAI API and not from inside Home Assistant. After
-adding a key, use Test connection; a network failure there may also be an AppArmor denial.
+**Not yet verified on a real Home Assistant Green:** installing from the repository, Ingress, the
+AppArmor profile (`recipe_library/apparmor.txt`), recognising Home Assistant administrators (the
+app has only been tested against stand-ins for Supervisor), and updating from one published
+version to the next. Until someone has done that, treat `aarch64` support and AppArmor compatibility as expected
+but unproven. If the app does not start, look for AppArmor denials in the Supervisor and host logs first.
+
+Checklist for that first run on the device:
+
+- [ ] The repository can be added and Recipe Library appears after a refresh.
+- [ ] It installs without building anything locally.
+- [ ] It starts, and the Web UI opens through Ingress, also from the mobile app and remotely.
+- [ ] No AppArmor denials are logged while creating, editing and importing recipes.
+- [ ] A Home Assistant administrator sees **Administration** in the app's menu; another household
+      user does not. The app's log has no warning about the Supervisor version.
+- [ ] After a restart, and after an update to a newer version, everything is still there.
+
+## Development builds
+
+Developers can build and run the app locally; see "Develop" in the [README](../README.md) and
+[`RELEASING.md`](RELEASING.md). Local builds and `scripts/package_ha_app.py` are for development
+and debugging only. Published images are built by GitHub Actions.

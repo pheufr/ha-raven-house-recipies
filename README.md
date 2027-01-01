@@ -26,18 +26,29 @@ This repository started as a design brief (the documents in [`docs/`](docs/) and
 - **Ingress security**: only the Supervisor proxy (`172.30.32.2`) is served; user identity is
   taken only from its headers; all URLs are relative.
 
-User-facing documentation is in [`ha_app/recipe_library/DOCS.md`](ha_app/recipe_library/DOCS.md).
+User-facing documentation is in [`recipe_library/DOCS.md`](recipe_library/DOCS.md).
 
 ## Install on Home Assistant
 
-See [`docs/INSTALL_HOME_ASSISTANT.md`](docs/INSTALL_HOME_ASSISTANT.md). In short:
+This repository is a Home Assistant app repository. In Home Assistant open **Settings → Apps**, add
+the repository by its address, refresh, and install **Recipe Library**:
 
-```sh
-python scripts/package_ha_app.py        # writes dist/recipe_library/
+```text
+https://github.com/pheufr/ha-raven-house-recipies
 ```
 
-then copy the contents of `dist/recipe_library/` to `local_apps/recipe_library/` on the device and
-install the app from the local app store.
+Home Assistant downloads a pre-built image; nothing is built on the device. To update, refresh the
+repository and choose **Update**. Details and the verification status are in
+[`docs/INSTALL_HOME_ASSISTANT.md`](docs/INSTALL_HOME_ASSISTANT.md).
+
+## Releases
+
+Releases are automatic. Every push to `master` that changes the app makes GitHub Actions test the
+commit, choose the next version, build the `aarch64` and `amd64` image, publish it to
+`ghcr.io/pheufr/recipe-library`, and only then offer the version to Home Assistant, tag it and
+create the GitHub release. The version goes up by a patch unless a commit message contains `#minor`
+or `#major`, or the pull request raised `__version__` itself. See
+[`docs/RELEASING.md`](docs/RELEASING.md), including the one-time GitHub setup.
 
 ## Develop
 
@@ -72,7 +83,7 @@ never makes identity or prefix headers trusted, so edits made this way are saved
 | `RECIPE_LIBRARY_TRUSTED_PROXIES` | `172.30.32.2` | Comma-separated peers that are served and whose headers are trusted. |
 | `RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS` | off | Development only, see above. |
 | `RECIPE_LIBRARY_SCHEMA_DIR` | bundled | Where the JSON Schemas are read from. |
-| `RECIPE_LIBRARY_ADMIN_USERS` | none | Comma-separated user ids or names who are app administrators, in addition to `admin_users` in the Home Assistant app configuration. |
+| `RECIPE_LIBRARY_ADMIN_USERS` | none | Comma-separated user ids or names who are app administrators, in addition to Home Assistant administrators and `admin_users` in the Home Assistant app configuration. Outside Home Assistant this is the only way to be one. |
 | `RECIPE_LIBRARY_OPENAI_BASE_URL` | `https://api.openai.com/v1` | For pointing AI import at a stand-in server in development. |
 
 There is deliberately no environment variable for the OpenAI API key. It is entered in the app's
@@ -92,10 +103,25 @@ src/recipe_library/
                           mapping, provenance, duplicates, safe URL fetcher, settings and key store
   web/                    routes (api.py, pages.py), Jinja2 templates, static assets (HTMX vendored)
 tests/
-ha_app/recipe_library/    config.yaml, Dockerfile, run.sh, DOCS.md, apparmor.txt
-scripts/package_ha_app.py builds the self-contained app folder Home Assistant installs
+repository.yaml           makes this repository a Home Assistant app repository
+recipe_library/           the Home Assistant app: config.yaml (with the published image and version),
+                          Dockerfile, run.sh, DOCS.md, CHANGELOG.md, apparmor.txt, translations/
+scripts/ha_release.py     release rules used by the release workflow
+scripts/package_ha_app.py development only: a folder Home Assistant can build locally
 requirements.txt          hash-locked runtime dependencies used by the app image
+requirements-build.txt    hash-locked build tools used by the image's build stage
+.github/workflows/        ci.yml (checks, both image builds) and release.yml (publish)
 ```
+
+Build and run the image locally, exactly as a release does:
+
+```sh
+docker build -f recipe_library/Dockerfile -t recipe-library .
+docker run --rm -e RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS=1 -p 127.0.0.1:8099:8099 recipe-library
+```
+
+Local builds and `scripts/package_ha_app.py` are for development and debugging. Published images
+come only from GitHub Actions.
 
 Regenerate the lock file after changing dependencies in `pyproject.toml` (add `--upgrade` to
 move every pin to the newest release):
@@ -155,11 +181,18 @@ Where the brief left something open, or could not be satisfied, this is what was
   [`tests/fixtures/README.md`](tests/fixtures/README.md).
 - **AI import is not verified against the real OpenAI API**, only against stand-ins that follow its
   published specification. Decisions specific to that feature are listed in `docs/AI_IMPORT.md`.
-- **Administrators are named in the app's Home Assistant configuration.** Ingress does not say
-  whether a user is a Home Assistant administrator, so the app cannot discover that by itself.
-- **Not verified on real hardware.** The image builds and runs on amd64, and refuses non-Ingress
-  peers. It has not been installed on a Home Assistant Green, run through real Ingress, or built
-  for aarch64 outside CI. The AppArmor profile in particular is untested.
+- **Home Assistant administrators are the app's administrators.** Supervisor reports the user's
+  groups through Ingress. The app believes that only under Supervisor 2026.10.4 or later, because
+  earlier versions would pass on a value forged by the browser. Other users can be named in the
+  app's configuration.
+- **Releases are automatic and cumulative.** A push that changes nothing in the app (documentation,
+  tests, workflows) is checked but not released.
+- **The published version lives in `recipe_library/config.yaml` and is written only by the release
+  workflow**, after the image is on GHCR and pullable without credentials. That is what stops Home
+  Assistant offering a version whose image does not exist.
+- **Not verified on real hardware.** CI builds the image for amd64 and (under emulation) aarch64 and
+  runs it. It has not been installed on a Home Assistant Green or run through real Ingress, and the
+  AppArmor profile is untested there. The release workflow itself has not yet published a release.
 - **No licence file** was part of the brief, so none was added.
 
 Third-party code: [htmx](https://htmx.org) 2.0.11 (Zero-Clause BSD) is vendored in

@@ -11,7 +11,7 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check .
 mypy
 pytest --cov                       # coverage must stay at or above 85%
-python scripts/package_ha_app.py   # builds dist/recipe_library/ for Home Assistant
+docker build -f recipe_library/Dockerfile -t recipe-library .   # the image, as CI and releases build it
 ```
 
 ## Invariants that must not be broken
@@ -51,8 +51,16 @@ python scripts/package_ha_app.py   # builds dist/recipe_library/ for Home Assist
   read from the schemas (`SchemaRegistry.choices`), not duplicated in code.
 - Domain errors live in `errors.py`; `web/errors.py` maps them to HTTP responses.
 - In Jinja, use `record["items"]` and `recipe["yield"]`: `.items` would resolve to the dict method.
-- Keep the app version in `src/recipe_library/__init__.py` and `ha_app/recipe_library/config.yaml`
-  identical (a test checks this).
+- **Versions and releases.** Merging to `master` releases automatically (`docs/RELEASING.md`). Do
+  not bump versions by hand for an ordinary change: the release workflow writes `__version__`, the
+  changelog section and `version` in `recipe_library/config.yaml`. Put `#minor` or `#major` in a
+  commit message (or pull request title) to ask for more than a patch. To write release notes
+  yourself, add them under `## Unreleased` at the top of `recipe_library/CHANGELOG.md`. Never edit
+  `version` in `recipe_library/config.yaml`. Do not write `#minor` or `#major` in a commit message
+  for any other reason.
+- `recipe_library/` at the repository root is the Home Assistant app folder, not Python code; the
+  Python package is `src/recipe_library/`. Keep exactly one `config.yaml` in the repository.
+- All state lives under `/data`. Start-up must not modify stored files (`tests/test_persistence.py`).
 - Tests use `fastapi.testclient.TestClient` with the Supervisor proxy address as the peer; see
   `tests/conftest.py`. AI tests use `FakeProvider` or a fake HTTP transport (`tests/ai_helpers.py`);
   no test may call the real OpenAI API.

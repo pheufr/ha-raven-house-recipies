@@ -1,7 +1,0 @@
-configuration:
-  admin_users:
-    name: Administrators
-    description: >-
-      Home Assistant user names or user IDs of the people allowed to open this app's
-      Administration area, where the OpenAI API key for recipe import is managed.
-      Leave empty if nobody should be able to change it.

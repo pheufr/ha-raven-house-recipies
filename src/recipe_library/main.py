@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from recipe_library.services.ai_import.url_fetcher import UrlFetcher
 from recipe_library.services.import_export.service import ImportExportService
 from recipe_library.services.library import LibraryService
 from recipe_library.services.validation import SchemaRegistry
+from recipe_library.supervisor import GroupsHeaderTrust, fetch_supervisor_version
 from recipe_library.web.context import AppContext, build_templates
 from recipe_library.web.errors import install_error_handlers
 from recipe_library.web.routes import admin_ai, ai_import, api, pages
@@ -33,8 +35,9 @@ def create_app(
     ai_provider_factory: ProviderFactory | None = None,
     url_fetcher: UrlFetcher | None = None,
     ai_run_inline: bool = False,
+    supervisor_version: Callable[[], str | None] = fetch_supervisor_version,
 ) -> FastAPI:
-    """Build the app. The keyword arguments let tests replace the AI provider and the web fetcher."""
+    """Build the app. The keyword arguments let tests stand in for the AI provider, the web and Supervisor."""
     settings = settings or Settings.from_env()
     registry = SchemaRegistry(settings.schema_dir)
     library = LibraryService(settings, registry)
@@ -46,14 +49,18 @@ def create_app(
         fetcher=url_fetcher,
         run_inline=ai_run_inline,
     )
+    ha_groups_trusted = GroupsHeaderTrust(supervisor_version)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         library.open()
         ai_import_service.recover()
+        # Ask Supervisor for its version now, off the event loop, so that no page has to wait for it.
+        warm_up = asyncio.get_running_loop().run_in_executor(None, ha_groups_trusted)
         try:
             yield
         finally:
+            warm_up.cancel()
             ai_import_service.close()
             library.close()
 
@@ -74,6 +81,7 @@ def create_app(
         templates=build_templates(str(WEB_DIR / "templates")),
         ai_settings=ai_settings,
         ai_import=ai_import_service,
+        ha_groups_trusted=ha_groups_trusted,
     )
     install_error_handlers(app)
     app.include_router(api.router)

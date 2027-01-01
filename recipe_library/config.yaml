@@ -1,8 +1,12 @@
 name: Recipe Library
-version: "0.2.0"
+# The latest PUBLISHED version. Written only by the release workflow, after the image for it is
+# available on GHCR; never edit it by hand. "0.0.0" means nothing has been published yet.
+version: "0.0.0"
 slug: recipe_library
 description: Shared household recipe library
 url: https://github.com/pheufr/ha-raven-house-recipies
+# Pre-built multi-architecture image. Home Assistant pulls the tag equal to `version`.
+image: ghcr.io/pheufr/recipe-library
 arch:
   - aarch64
   - amd64

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,6 +56,8 @@ class AppContext:
     templates: Jinja2Templates
     ai_settings: AiSettingsStore
     ai_import: AiImportService
+    # Whether the user groups reported by Ingress can be believed; see recipe_library.supervisor.
+    ha_groups_trusted: Callable[[], bool]
 
 
 def get_context(request: Request) -> AppContext:
@@ -100,7 +103,7 @@ def render(request: Request, template: str, status_code: int = 200, **context: A
         "is_htmx": request.headers.get("hx-request") == "true",
         "choices": app.registry.choices,
         "member_label": app.library.member_label,
-        "is_admin": is_admin(app.settings, identity),
+        "is_admin": is_admin(app.settings, identity, app.ha_groups_trusted),
         **context,
     }
     return app.templates.TemplateResponse(request, template, values, status_code=status_code)

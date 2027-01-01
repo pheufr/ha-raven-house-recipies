@@ -72,7 +72,9 @@ testpaths = ["tests"]
 addopts = "-q --strict-markers"
 
 [tool.coverage.run]
-source = ["recipe_library"]
+# source_pkgs, not source: "recipe_library" is also the Home Assistant app folder at the repository
+# root, and coverage would measure that directory instead of the package.
+source_pkgs = ["recipe_library"]
 branch = true
 
 [tool.coverage.report]

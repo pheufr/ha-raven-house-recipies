@@ -1,30 +1,219 @@
-name: Release
+name: Release (auto version, image, tag, notes)
+
+# Every push to the default branch is checked, and released if it changes the app:
+#
+#   1. decide whether there is anything to release and under which version: the version in
+#      src/recipe_library/__init__.py if a commit raised it, otherwise the last release plus one
+#      (a patch; a commit message containing #minor or #major asks for a bigger step)
+#   2. run every CI check on the commit, including both image builds
+#   3. build the aarch64 + amd64 image and push it to GHCR under the version tag
+#   4. confirm that image is complete and can be pulled by anyone
+#   5. only then commit the version to the default branch, including recipe_library/config.yaml,
+#      which is the moment Home Assistant starts offering it
+#   6. tag the release and create the GitHub release
+#
+# A failure at any step leaves config.yaml alone, so users are never offered a version without an
+# image. Re-running is safe: an image that is already published is never rebuilt or replaced.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Step to take from the last release. “auto” reads #minor and #major from the commit messages.
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Naming the shell turns on pipefail, so a failing command piped into tee fails the step.
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  package:
-    name: Package the Home Assistant app
+  plan:
+    name: What to release
+    # The release commit is pushed with the workflow's own token and must never start another release.
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      image: ${{ steps.plan.outputs.image }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Tag matches the app version
+      - name: Decide
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/recipe_library/__init__.py)
-          test "v$version" = "$GITHUB_REF_NAME"
-      - name: Package
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Releases are made from $DEFAULT_BRANCH only, not from $GITHUB_REF."
+            exit 1
+          fi
+          python scripts/ha_release.py plan --sha "$GITHUB_SHA" --bump "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    if: github.actor != 'github-actions[bot]'
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.sha }}
+
+  publish:
+    name: Publish image, version, tag and release
+    needs: [plan, checks]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit the version to the default branch; push the tag; create the release
+      packages: write # push the image to GHCR
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A version whose image this commit already built is finished, not rebuilt. A version whose
+      # image another commit built is taken, so the next one is used.
+      - name: Settle the version
+        id: version
+        env:
+          PLANNED: ${{ needs.plan.outputs.version }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python -m pip install uv
-          python scripts/package_ha_app.py --zip
-      - name: Attach the app folder to the release
+          python scripts/ha_release.py resolve --image "$IMAGE" --version "$PLANNED" --revision "$GITHUB_SHA" \
+            | tee -a "$GITHUB_OUTPUT"
+
+      - name: Write the version and its changelog into the source being built
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python scripts/ha_release.py stamp "$VERSION" --sha "$GITHUB_SHA"
+
+      # One build for both architectures: the version tag appears only if both succeed.
+      - name: Build and push aarch64 and amd64
+        if: steps.version.outputs.exists == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: recipe_library/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          build-args: |
+            BUILD_VERSION=${{ steps.version.outputs.version }}
+            BUILD_REVISION=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=linux/amd64
+            type=gha,scope=linux/arm64
+
+      - name: Image is complete and anyone can pull it
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python scripts/ha_release.py check-image --image "$IMAGE" --version "$VERSION" --revision "$GITHUB_SHA"
+
+      - name: Commit the version, which offers it to Home Assistant
+        id: commit
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          files=(src/recipe_library/__init__.py recipe_library/CHANGELOG.md recipe_library/config.yaml)
+          message="chore(release): v$VERSION [skip ci]"
+
+          # The release commit sits directly on the commit the image was built from; the tag goes here.
+          python scripts/ha_release.py set-version "$VERSION"
+          if ! git diff --quiet -- "${files[@]}"; then
+            git commit --quiet --message "$message" -- "${files[@]}"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git push --quiet origin "HEAD:$DEFAULT_BRANCH"; then
+            exit 0
+          fi
+
+          # The branch has moved on. Make the same change on top of whatever is there now.
+          for _ in 1 2 3; do
+            git fetch --quiet origin "$DEFAULT_BRANCH"
+            git checkout --quiet -B publish "origin/$DEFAULT_BRANCH"
+            python scripts/ha_release.py stamp "$VERSION" --sha "$GITHUB_SHA"
+            python scripts/ha_release.py set-version "$VERSION"
+            if git diff --quiet -- "${files[@]}"; then
+              echo "$DEFAULT_BRANCH already offers $VERSION."
+              exit 0
+            fi
+            git commit --quiet --message "$message" -- "${files[@]}"
+            if git push --quiet origin "HEAD:$DEFAULT_BRANCH"; then
+              exit 0
+            fi
+            echo "The branch moved again; trying once more."
+            sleep 5
+          done
+          echo "::error::Could not push the version to $DEFAULT_BRANCH. If the branch is protected, allow GitHub Actions to push to it, then re-run this job."
+          exit 1
+
+      - name: Tag the release
+        id: tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_COMMIT: ${{ steps.commit.outputs.sha }}
+        run: |
+          tag="v$VERSION"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Tag $tag already exists."
+            exit 0
+          fi
+          git tag "$tag" "$RELEASE_COMMIT"
+          git push --quiet origin "refs/tags/$tag"
+
+      - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/recipe_library-*.zip --generate-notes --verify-tag
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.commit.outputs.sha }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          git checkout --quiet "$RELEASE_COMMIT"
+          {
+            python scripts/ha_release.py notes "$VERSION"
+            echo
+            echo "Image: \`$IMAGE:$VERSION\` (aarch64, amd64)"
+            echo
+            echo "To update, refresh the Recipe Library repository in Home Assistant and choose Update."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --title "Recipe Library $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes --verify-tag
