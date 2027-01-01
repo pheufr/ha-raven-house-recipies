@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Recipes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Recipes</h1>
+  <a class="button button-primary" href="recipes/new">New recipe</a>
+</div>
+
+<form class="filters" method="get" action="recipes"
+      hx-get="recipes" hx-target="#results" hx-select="#results" hx-swap="outerHTML" hx-push-url="true"
+      hx-trigger="submit, change, input changed delay:300ms from:find input[type=search]">
+  <label class="field field-wide">Search
+    <input type="search" name="q" value="{{ query.text }}" placeholder="Name, ingredient or description" autocomplete="off">
+  </label>
+  <label class="field">Category
+    <select name="category">
+      <option value="">Any</option>
+      {% for value in facets.category %}<option value="{{ value }}"{% if value | lower == query.category | lower %} selected{% endif %}>{{ value }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">Tag
+    <select name="tag">
+      <option value="">Any</option>
+      {% for value in facets.tag %}<option value="{{ value }}"{% if value | lower == query.tag | lower %} selected{% endif %}>{{ value }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">Course
+    <select name="course">
+      <option value="">Any</option>
+      {% for value in choices.courses %}<option value="{{ value }}"{% if value == query.course %} selected{% endif %}>{{ value | label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">Show
+    <select name="status">
+      {% for value in status_filters %}<option value="{{ value }}"{% if value == query.status %} selected{% endif %}>{{ "Active and drafts" if value == "current" else value | label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">Sort by
+    <select name="sort">
+      {% for value, text in [("name", "Name"), ("updated", "Recently updated"), ("prep", "Prep time"), ("total", "Total time")] %}
+      <option value="{{ value }}"{% if value == query.sort %} selected{% endif %}>{{ text }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <fieldset class="checks">
+    <legend>Dietary</legend>
+    {% for flag in choices.dietary_flags %}
+    <label><input type="checkbox" name="dietary" value="{{ flag }}"{% if flag in query.dietary %} checked{% endif %}> {{ flag | label }}</label>
+    {% endfor %}
+  </fieldset>
+  <button type="submit">Apply</button>
+</form>
+
+<div id="results">
+  <p class="result-count">{{ recipes | length }} recipe{{ "" if recipes | length == 1 else "s" }}</p>
+  {% if recipes %}
+  {% include "partials/recipe_cards.html" %}
+  {% else %}
+  <p class="empty">Nothing matches. Try fewer filters, or <a href="recipes/new">add a recipe</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

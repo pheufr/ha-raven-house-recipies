@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Import finished{% endblock %}
+{% block content %}
+<h1>Import finished</h1>
+<dl class="facts">
+  <div><dt>Imported</dt><dd>{{ result.imported | length }}</dd></div>
+  <div><dt>Replaced</dt><dd>{{ result.replaced | length }}</dd></div>
+  <div><dt>Skipped</dt><dd>{{ result.skipped | length }}</dd></div>
+  <div><dt>Failed</dt><dd>{{ result.failed | length }}</dd></div>
+</dl>
+{% if result.failed %}
+<div class="banner banner-error" role="alert">
+  <p>Some recipes could not be imported:</p>
+  <ul>{% for entry in result.failed %}<li>{{ entry.name }}: {{ entry.error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if result.imported or result.replaced %}
+<ul class="list-index">
+  {% for entry in result.imported + result.replaced %}<li><a href="recipes/{{ entry.id }}">{{ entry.name }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+{% if result.original %}<p class="muted">The original file was kept at <code>{{ result.original }}</code>.</p>{% endif %}
+<p><a class="button" href="recipes?sort=updated">See the recipes</a> <a class="button" href="import">Import another file</a></p>
+{% endblock %}

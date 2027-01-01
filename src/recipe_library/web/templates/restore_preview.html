@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import when %}
+{% block title %}Restore{% endblock %}
+{% block content %}
+<h1>Restore library</h1>
+<p>Checked <strong>{{ source_label }}</strong>.
+  {% if report.info.exported_at %}Exported {{ when(report.info.exported_at) }}{% if report.info.app_version %} by Recipe Library {{ report.info.app_version }}{% endif %}.{% endif %}</p>
+
+{% if report.errors %}
+<div class="banner banner-error" role="alert">
+  <p><strong>This file cannot be restored.</strong> The current library has not been touched.</p>
+  <ul>{% for error in report.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if report.warnings %}
+<div class="banner banner-warn" role="status">
+  <ul>{% for warning in report.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if report.counts %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col"></th><th scope="col">In this file</th><th scope="col">In the library now</th></tr></thead>
+    <tbody>
+      {% for key, text in [("recipes", "Recipes"), ("meal_plans", "Meal plans"), ("shopping_lists", "Shopping lists"), ("media_files", "Photos")] %}
+      <tr><th scope="row">{{ text }}</th><td>{{ report.counts[key] }}</td><td>{{ current[key] }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if report.ok %}
+<form method="post" action="settings/restore/commit" class="panel">
+  <input type="hidden" name="token" value="{{ token }}">
+  <input type="hidden" name="backup" value="{{ backup_name }}">
+  <p><strong>Restoring replaces the whole library</strong> - every recipe, plan, list and photo - with the contents of
+    this file. A backup of the current library is made first and kept under Settings.</p>
+  <label class="check"><input type="checkbox" name="confirm" required> Yes, replace the current library with this file</label>
+  <div class="form-actions">
+    <button type="submit" class="button-danger">Restore</button>
+    <a class="button" href="settings">Cancel</a>
+  </div>
+</form>
+{% else %}
+<p><a class="button" href="settings">Back to settings</a></p>
+{% endif %}
+{% endblock %}

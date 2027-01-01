@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="banner banner-error" role="alert">{{ message }}</p>
+{% if issues %}
+<ul class="issues">
+  {% for issue in issues %}<li>{{ issue }}</li>{% endfor %}
+</ul>
+{% endif %}
+<p><a class="button" href="./">Back to the library</a></p>
+{% endblock %}

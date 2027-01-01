@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Import / export{% endblock %}
+{% block content %}
+<h1>Import and export</h1>
+{% if error %}<p class="banner banner-error" role="alert">{{ error }}</p>{% endif %}
+
+<section aria-labelledby="import-heading" class="panel">
+  <h2 id="import-heading">Import recipes</h2>
+  <p>Choose a file to see exactly what would be imported. Nothing is added to the library until you confirm.</p>
+  <form method="post" action="import/preview" enctype="multipart/form-data" class="field-row">
+    <label class="field field-grow">File
+      <input type="file" name="file" required>
+    </label>
+    <label class="field">Format
+      <select name="adapter">
+        <option value="">Detect automatically</option>
+        {% for format in formats %}{% if format["import"] %}<option value="{{ format.id }}">{{ format.name }}</option>{% endif %}{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="button-primary">Preview import</button>
+  </form>
+</section>
+
+<section aria-labelledby="export-heading" class="panel">
+  <h2 id="export-heading">Export</h2>
+  <p><a class="button" href="api/export/library.zip">Download the whole library (ZIP)</a></p>
+  <p class="hint">The ZIP holds every recipe, plan, list and photo, plus the schemas and an export timestamp. It can be
+    restored on the <a href="settings">Settings</a> page. Single recipes can be exported from each recipe's page.</p>
+</section>
+
+<section aria-labelledby="formats-heading">
+  <h2 id="formats-heading">Supported formats</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Format</th><th scope="col">Import</th><th scope="col">Export</th><th scope="col">Lossless</th><th scope="col">Notes</th></tr></thead>
+      <tbody>
+        {% for format in formats %}
+        <tr>
+          <th scope="row">{{ format.name }}{% if format.format_version %} <span class="muted">{{ format.format_version }}</span>{% endif %}</th>
+          <td>{{ "Yes" if format["import"] else "No" }}</td>
+          <td>{{ "Yes" if format["export"] else "No" }}</td>
+          <td>{{ "Yes" if format.lossless else "No" }}</td>
+          <td>{{ format.notes }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

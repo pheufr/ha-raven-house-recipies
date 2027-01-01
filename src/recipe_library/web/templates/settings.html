@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import when %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+<section aria-labelledby="health-heading" class="panel">
+  <h2 id="health-heading">Library health
+    <span class="badge {{ "badge-ok" if health.status == "ok" else "badge-warn" }}">{{ "All good" if health.status == "ok" else "Needs attention" }}</span>
+  </h2>
+  <dl class="facts">
+    <div><dt>Recipes</dt><dd>{{ health.counts.recipes }}</dd></div>
+    <div><dt>Meal plans</dt><dd>{{ health.counts.meal_plans }}</dd></div>
+    <div><dt>Shopping lists</dt><dd>{{ health.counts.shopping_lists }}</dd></div>
+    <div><dt>Photos</dt><dd>{{ health.counts.media_files }}</dd></div>
+    <div><dt>Library size</dt><dd>{{ health.storage.library_bytes | filesize }}</dd></div>
+    <div><dt>Free space</dt><dd>{{ health.storage.free_bytes | filesize }}</dd></div>
+  </dl>
+
+  {% if health.duplicate_uuids %}
+  <h3>Duplicate recipe ids</h3>
+  <p class="hint">Two files claim the same recipe. The first one listed is used; remove or re-id the others.</p>
+  <ul class="issues">
+    {% for duplicate in health.duplicate_uuids %}<li><code>{{ duplicate.id }}</code>: {{ duplicate.paths | join(", ") }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if health.invalid_files %}
+  <h3>Files that could not be used</h3>
+  <ul class="issues">
+    {% for file in health.invalid_files %}<li><code>{{ file.path }}</code>: {{ file.error }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if health.missing_media %}
+  <h3>Missing photos</h3>
+  <ul class="issues">
+    {% for entry in health.missing_media %}<li><a href="recipes/{{ entry.recipe_id }}">{{ entry.recipe_name }}</a>: <code>{{ entry.path }}</code></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if health.dangling_plan_entries %}
+  <h3>Planned meals whose recipe is gone</h3>
+  <ul class="issues">
+    {% for entry in health.dangling_plan_entries %}<li>{{ entry.plan_name }}, {{ entry.date }}: <code>{{ entry.recipe_id }}</code></li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  <form method="post" action="settings/reindex">
+    <button type="submit">Rebuild search index</button>
+    <span class="hint">Safe at any time. The index is only a cache of the recipe files.</span>
+  </form>
+  <p class="muted">Library folder: <code>{{ health.library.path }}</code></p>
+</section>
+
+<section aria-labelledby="backup-heading" class="panel">
+  <h2 id="backup-heading">Backup and export</h2>
+  <div class="actions">
+    <form method="post" action="settings/backups"><button type="submit" class="button-primary">Create backup now</button></form>
+    <a class="button" href="api/export/library.zip">Download the whole library (ZIP)</a>
+  </div>
+  <p class="hint">Backups made here stay on this device. Download one now and then and keep it somewhere else too,
+    in addition to your Home Assistant backups.</p>
+  {% if backups %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Backup</th><th scope="col">Size</th><th scope="col">Made</th><th scope="col">Actions</th></tr></thead>
+      <tbody>
+        {% for entry in backups %}
+        <tr>
+          <th scope="row">{{ entry.name }}</th>
+          <td>{{ entry.size | filesize }}</td>
+          <td>{{ when(entry.modified_at) }}</td>
+          <td class="actions">
+            <a class="button" href="api/backups/{{ entry.name }}">Download</a>
+            <form method="post" action="settings/restore/preview">
+              <input type="hidden" name="backup" value="{{ entry.name }}">
+              <button type="submit">Restore…</button>
+            </form>
+            <form method="post" action="settings/backups/{{ entry.name }}/delete" data-confirm="Delete the backup {{ entry.name }}?">
+              <button type="submit" class="button-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No backups on this device yet.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="restore-heading" class="panel">
+  <h2 id="restore-heading">Restore from a file</h2>
+  <p>Upload a library ZIP to check it. You will see what it contains and confirm before anything is replaced.</p>
+  <form method="post" action="settings/restore/preview" enctype="multipart/form-data" class="field-row">
+    <label class="field field-grow">Library ZIP
+      <input type="file" name="file" accept=".zip,application/zip" required>
+    </label>
+    <button type="submit">Check this file</button>
+  </form>
+</section>
+{% endblock %}

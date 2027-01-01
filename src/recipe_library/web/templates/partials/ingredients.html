@@ -1,0 +1,24 @@
+<div id="ingredients">
+  {% if scale_error %}<p class="banner banner-warn" role="alert">{{ scale_error }}</p>{% endif %}
+  {% for group in scaled.ingredients %}
+  {% if group.name %}<h3>{{ group.name }}</h3>{% endif %}
+  <ul class="ingredients">
+    {% for item in group["items"] %}
+    <li>
+      <span class="amount">{{ item.amount }}</span>
+      <span>
+        {% if item.size %}{{ item.size }} {% endif %}<strong>{{ item.name }}</strong>{% if item.preparation %}, {{ item.preparation }}{% endif %}
+        {% if item.optional %}<span class="badge">optional</span>{% endif %}
+        {% if item.needs_manual_scaling %}<span class="badge badge-warn">not scaled</span>{% endif %}
+        {% if item.amount_note %}<span class="muted">({{ item.amount_note }})</span>{% endif %}
+        {% if item.notes %}<span class="muted">- {{ item.notes }}</span>{% endif %}
+        {% if item.substitutions %}<span class="muted">Or: {{ item.substitutions | join(", ") }}</span>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  {% if scaled.warnings %}
+  <p class="muted">Amounts written in words were left as they are; adjust them yourself.</p>
+  {% endif %}
+</div>

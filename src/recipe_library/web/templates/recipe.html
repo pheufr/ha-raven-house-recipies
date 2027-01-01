@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import when %}
+{% block title %}{{ recipe.name }}{% endblock %}
+{% block content %}
+{% set classification = recipe.classification %}
+{% set timing = recipe.timing %}
+<article class="recipe">
+  <div class="page-head">
+    <h1>{{ recipe.name }}
+      {% if recipe.status != "active" %}<span class="badge badge-{{ recipe.status }}">{{ recipe.status | label }}</span>{% endif %}
+    </h1>
+    <div class="actions">
+      <a id="cook-link" class="button button-primary" href="recipes/{{ recipe.id }}/cook{% if scaled.factor != 1 %}?servings={{ scaled["yield"].quantity }}{% endif %}">Cook</a>
+      <a class="button" href="recipes/{{ recipe.id }}/edit">Edit</a>
+      {% if recipe.status == "archived" %}
+      <form method="post" action="recipes/{{ recipe.id }}/restore"><button type="submit">Restore</button></form>
+      {% else %}
+      <form method="post" action="recipes/{{ recipe.id }}/archive" data-confirm="Archive this recipe? It stays in the library and can be restored.">
+        <button type="submit">Archive</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% set photo = (recipe.media or {}).primary_image | media_url %}
+  {% if photo %}<img class="recipe-photo" src="{{ photo }}" alt="{{ recipe.name }}">{% endif %}
+  {% if recipe.description %}<p class="lead">{{ recipe.description }}</p>{% endif %}
+
+  <dl class="facts">
+    <div><dt>Makes</dt><dd>{{ recipe["yield"] | yield_text }}</dd></div>
+    {% for key, text in [("prep_minutes", "Prep"), ("cook_minutes", "Cook"), ("rest_minutes", "Rest"), ("total_minutes", "Total")] %}
+    {% if timing[key] is defined %}<div><dt>{{ text }}</dt><dd>{{ timing[key] | minutes }}</dd></div>{% endif %}
+    {% endfor %}
+    {% if classification.course %}<div><dt>Course</dt><dd>{{ classification.course | label }}</dd></div>{% endif %}
+    {% if classification.cuisine %}<div><dt>Cuisine</dt><dd>{{ classification.cuisine }}</dd></div>{% endif %}
+  </dl>
+
+  <p class="chips">
+    {% for value in classification.categories or [] %}<a class="chip" href="recipes?category={{ value | urlencode }}">{{ value }}</a>{% endfor %}
+    {% for value in classification.tags or [] %}<a class="chip chip-tag" href="recipes?tag={{ value | urlencode }}">#{{ value }}</a>{% endfor %}
+    {% for flag in choices.dietary_flags %}{% if (recipe.dietary or {})[flag] %}<span class="chip chip-diet">{{ flag | label }}</span>{% endif %}{% endfor %}
+  </p>
+  {% if (recipe.dietary or {}).allergens %}<p class="muted">Allergens: {{ recipe.dietary.allergens | join(", ") }}</p>{% endif %}
+
+  <div class="recipe-columns">
+    <section aria-labelledby="ingredients-heading">
+      <h2 id="ingredients-heading">Ingredients</h2>
+      <form class="scale" method="get" action="recipes/{{ recipe.id }}"
+            hx-get="recipes/{{ recipe.id }}" hx-target="#ingredients" hx-select="#ingredients" hx-swap="outerHTML"
+            hx-select-oob="#cook-link" hx-trigger="submit, change">
+        <label>Scale to
+          <input type="number" name="servings" min="0.1" step="any" inputmode="decimal" value="{{ scaled["yield"].quantity }}">
+        </label>
+        <span>{{ recipe["yield"].unit_label or (recipe["yield"].unit | label | lower) }}</span>
+        <button type="submit">Scale</button>
+      </form>
+      {% include "partials/ingredients.html" %}
+    </section>
+
+    <section aria-labelledby="method-heading">
+      <h2 id="method-heading">Method</h2>
+      {% for section in recipe.instructions %}
+      {% if section.name %}<h3>{{ section.name }}</h3>{% endif %}
+      <ol class="steps">
+        {% for step in section.steps %}
+        <li>
+          <p>{{ step.text }}</p>
+          <p class="step-meta">
+            {% if step.temperature_c is defined %}<span class="badge">{{ step.temperature_c }} °C</span>{% endif %}
+            {% if step.timer_seconds is defined %}<span class="badge">Timer {{ (step.timer_seconds / 60) | round(1) | string | replace(".0", "") }} min</span>{% endif %}
+            {% if step.equipment %}<span class="muted">{{ step.equipment | join(", ") }}</span>{% endif %}
+          </p>
+          {% if step.image | media_url %}<img class="step-photo" src="{{ step.image | media_url }}" alt="" loading="lazy">{% endif %}
+          {% if step.tip %}<p class="tip">Tip: {{ step.tip }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endfor %}
+    </section>
+  </div>
+
+  {% if recipe.notes %}
+  <section aria-labelledby="notes-heading">
+    <h2 id="notes-heading">Notes</h2>
+    <ul class="notes">
+      {% for note in recipe.notes %}
+      <li>
+        {% if note.type %}<span class="badge">{{ note.type | label }}</span>{% endif %}
+        {{ note.text }}
+        {% if note.author or note.created_at %}<span class="muted">- {{ member_label(note.author) or "" }} {{ when(note.created_at) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if recipe.nutrition %}
+  <section aria-labelledby="nutrition-heading">
+    <h2 id="nutrition-heading">Nutrition <span class="muted">({{ recipe.nutrition.basis | label | lower }})</span></h2>
+    <dl class="facts">
+      {% for key in choices.nutrition_fields %}
+      {% if recipe.nutrition[key] is defined %}
+      <div><dt>{{ key.rsplit("_", 1)[0] | label }}</dt><dd>{{ recipe.nutrition[key] }} {{ key.rsplit("_", 1)[1] }}</dd></div>
+      {% endif %}
+      {% endfor %}
+    </dl>
+    <p class="muted">Only the figures that are known are shown. {% if recipe.nutrition.source %}Source: {{ recipe.nutrition.source }}.{% endif %}</p>
+  </section>
+  {% endif %}
+
+  {% set source = recipe.source or {} %}
+  {% if source.name or source.url or source.author or source.attribution %}
+  <section aria-labelledby="source-heading">
+    <h2 id="source-heading">Source</h2>
+    <p>
+      {% if source.name %}{{ source.name }}{% endif %}
+      {% if source.author %}by {{ source.author }}{% endif %}
+      {% if source.url and (source.url.startswith("https://") or source.url.startswith("http://")) %}
+      <a href="{{ source.url }}" rel="noopener noreferrer" target="_blank">{{ source.url }}</a>
+      {% elif source.url %}{{ source.url }}{% endif %}
+    </p>
+    {% if source.attribution %}<p class="muted">{{ source.attribution }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <footer class="record-footer">
+    <p class="muted">
+      Revision {{ recipe.metadata.revision }},
+      updated {{ when(recipe.metadata.updated_at) }}{% if recipe.metadata.updated_by %} by {{ member_label(recipe.metadata.updated_by) }}{% endif %}.
+      Created {{ when(recipe.metadata.created_at) }}{% if recipe.metadata.created_by %} by {{ member_label(recipe.metadata.created_by) }}{% endif %}.
+    </p>
+    <p>Export:
+      <a href="api/export/recipe/{{ recipe.id }}?format=canonical">Recipe JSON</a> ·
+      <a href="api/export/recipe/{{ recipe.id }}?format=zip">ZIP with photos</a> ·
+      <a href="api/export/recipe/{{ recipe.id }}?format=schema-org">Schema.org JSON-LD</a>
+    </p>
+  </footer>
+</article>
+{% endblock %}

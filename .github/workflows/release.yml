@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package the Home Assistant app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tag matches the app version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/recipe_library/__init__.py)
+          test "v$version" = "$GITHUB_REF_NAME"
+      - name: Package
+        run: |
+          python -m pip install uv
+          python scripts/package_ha_app.py --zip
+      - name: Attach the app folder to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/recipe_library-*.zip --generate-notes --verify-tag
