@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="static/app.css?v={{ app_version }}">
   <script src="static/vendor/htmx.min.js?v=2.0.11" defer></script>
   <script src="static/app.js?v={{ app_version }}" defer></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
   <header class="site-header">
@@ -19,6 +20,7 @@
       {% for key, href, text in [
         ("home", "./", "Home"),
         ("recipes", "recipes", "Recipes"),
+        ("import-recipe", "import-recipe", "Import recipe"),
         ("planner", "planner", "Meal planner"),
         ("shopping", "shopping", "Shopping"),
         ("import", "import", "Import / export"),
@@ -26,6 +28,7 @@
       ] %}
       <a href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>{{ text }}</a>
       {% endfor %}
+      {% if is_admin %}<a href="admin/ai"{% if active == "admin" %} aria-current="page"{% endif %}>Administration</a>{% endif %}
     </nav>
   </header>
   <main>

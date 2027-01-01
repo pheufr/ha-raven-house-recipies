@@ -24,6 +24,7 @@ src/recipe_library/
     health.py
     backup.py
     import_export/
+    ai_import/              see docs/AI_IMPORT.md
   web/routes/               api.py, pages.py
   web/templates/
   web/static/
@@ -52,7 +53,12 @@ README.md
   imports/originals/
   history/recipes/<uuid>/<revision>.json
 /data/cache/search-index.sqlite
+/data/cache/ai-imports/<job>/      sources and drafts awaiting review; deleted after import
 /data/backups/
+/data/settings/ai.json             non-secret AI settings
+/data/settings/ai-usage.json       usage totals and recent import events
+/data/secrets/openai_api_key       mode 0600; never exported, logged or returned
+/data/options.json                 written by Supervisor from the app configuration (admin_users)
 ```
 
 ## Home Assistant app configuration baseline
@@ -76,7 +82,15 @@ panel_admin: false
 map:
   - type: data
     read_only: false
+options:
+  admin_users: []
+schema:
+  admin_users:
+    - str
 ```
+`admin_users` names the Home Assistant users who may manage the AI integration. Only Home Assistant administrators can edit app configuration.
+
+The app makes outbound connections only for recipe import: to web pages a user asks to import, and to the OpenAI API when an administrator has configured it.
 These keys were checked against the Home Assistant app configuration reference in December 2026; confirm them again before each release. The `data` mapping is the app's private persistent storage. Do not map Home Assistant `/config`.
 
 Since Supervisor 2026.04 the `BUILD_FROM` build argument is no longer supplied, so the Dockerfile names and pins its base image (`ghcr.io/home-assistant/base-python`, published for aarch64 and amd64).
@@ -114,6 +128,15 @@ GET/POST /api/backups
 GET/DELETE /api/backups/{name}
 POST /api/restore/preview
 POST /api/restore/commit
+
+AI-assisted import (docs/AI_IMPORT.md):
+GET /api/ai-import/status
+POST /api/ai-import/jobs
+GET/DELETE /api/ai-import/jobs/{id}
+POST /api/ai-import/jobs/{id}/recipes/{n}/save
+GET/PUT /api/admin/ai                administrators only
+PUT/DELETE /api/admin/ai/key         administrators only
+POST /api/admin/ai/test              administrators only
 
 ## Write algorithm
 Validate schema; check expected revision; on stale revision return 409 and preserve conflict copy; write temporary sibling file; flush/fsync where practical; atomic replace; snapshot previous revision; update manifest/index. Validate every media path resolves inside library root.

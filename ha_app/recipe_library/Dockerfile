@@ -8,10 +8,12 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # `app/` is produced by scripts/package_ha_app.py: the application wheel and its hash-locked dependencies.
-COPY app/ /tmp/app/
-RUN pip install --require-hashes --only-binary=:all: -r /tmp/app/requirements.txt \
-    && pip install --no-deps /tmp/app/*.whl \
-    && rm -rf /tmp/app
+# Dependencies go in their own layer so that an update to the app alone does not reinstall them.
+COPY app/requirements.txt /tmp/app/requirements.txt
+RUN pip install --require-hashes --only-binary=:all: -r /tmp/app/requirements.txt
+
+COPY app/*.whl /tmp/app/
+RUN pip install --no-deps /tmp/app/*.whl && rm -rf /tmp/app
 
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh

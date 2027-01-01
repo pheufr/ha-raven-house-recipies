@@ -7,9 +7,13 @@ profile recipe_library flags=(attach_disconnected,mediate_deleted) {
   file,
   signal (send) set=(kill,term,int,hup,cont),
 
-  # The web server listens for the Supervisor Ingress proxy. No outbound connections are made.
+  # The web server listens for the Supervisor Ingress proxy. Outbound connections are made only for
+  # recipe import: to web pages a user asks to import and, when configured, to the OpenAI API.
+  # Datagram sockets are needed to look up host names.
   network inet stream,
   network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
 
   # S6-Overlay
   /init ix,

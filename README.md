@@ -18,6 +18,9 @@ This repository started as a design brief (the documents in [`docs/`](docs/) and
   overwrites someone else's work. Every replaced revision is snapshotted.
 - **Meal planner** and **shopping lists** generated from a plan, adding quantities up only when
   the ingredient and units are compatible.
+- **AI-assisted import** from a web address, photo, PDF or pasted text: extracted by OpenAI (or read
+  straight from a page's own recipe data), normalised by deterministic code, reviewed and corrected
+  in the editor, and saved only on approval. Optional; see [`docs/AI_IMPORT.md`](docs/AI_IMPORT.md).
 - **Import / export** with a preview step, duplicate detection and honest per-format capabilities.
 - **Backup and restore** of the whole library as a ZIP, validated in full before anything is replaced.
 - **Ingress security**: only the Supervisor proxy (`172.30.32.2`) is served; user identity is
@@ -69,6 +72,11 @@ never makes identity or prefix headers trusted, so edits made this way are saved
 | `RECIPE_LIBRARY_TRUSTED_PROXIES` | `172.30.32.2` | Comma-separated peers that are served and whose headers are trusted. |
 | `RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS` | off | Development only, see above. |
 | `RECIPE_LIBRARY_SCHEMA_DIR` | bundled | Where the JSON Schemas are read from. |
+| `RECIPE_LIBRARY_ADMIN_USERS` | none | Comma-separated user ids or names who are app administrators, in addition to `admin_users` in the Home Assistant app configuration. |
+| `RECIPE_LIBRARY_OPENAI_BASE_URL` | `https://api.openai.com/v1` | For pointing AI import at a stand-in server in development. |
+
+There is deliberately no environment variable for the OpenAI API key. It is entered in the app's
+Administration page and stored in `<data dir>/secrets/`, never in the repository, the image or CI.
 
 ## Layout
 
@@ -80,6 +88,8 @@ src/recipe_library/
   models/                 request and query models
   repositories/           atomic file storage, manifest, SQLite search index (a disposable cache)
   services/               validation, scaling, shopping, library, health, backup, import_export/
+  services/ai_import/     provider interface, OpenAI provider, prompts, extraction, normalisation,
+                          mapping, provenance, duplicates, safe URL fetcher, settings and key store
   web/                    routes (api.py, pages.py), Jinja2 templates, static assets (HTMX vendored)
 tests/
 ha_app/recipe_library/    config.yaml, Dockerfile, run.sh, DOCS.md, apparmor.txt
@@ -104,6 +114,8 @@ JSON API under `/api` (OpenAPI document at `/api/openapi.json`); `GET /health` f
 | Recipes | `GET/POST /api/recipes`, `GET/PUT /api/recipes/{id}`, `POST …/archive`, `POST …/restore`, `POST …/scale-preview`, `POST …/image` |
 | Meal plans | `GET/POST /api/plans`, `GET/PUT/DELETE /api/plans/{id}` |
 | Shopping lists | `GET/POST /api/shopping-lists`, `GET/PUT/DELETE /api/shopping-lists/{id}`, `POST /api/shopping-lists/from-plan`, `POST …/{id}/regenerate` |
+| AI import | `GET /api/ai-import/status`, `POST /api/ai-import/jobs`, `GET/DELETE /api/ai-import/jobs/{id}`, `POST /api/ai-import/jobs/{id}/recipes/{n}/save` |
+| AI administration (administrators only) | `GET/PUT /api/admin/ai`, `PUT/DELETE /api/admin/ai/key`, `POST /api/admin/ai/test` |
 | Import / export | `GET /api/import/formats`, `POST /api/import/preview`, `POST /api/import/commit`, `GET /api/export/recipe/{id}?format=canonical\|zip\|schema-org`, `GET /api/export/library.zip` |
 | Settings | `GET /api/settings/health`, `POST /api/settings/reindex`, `GET/POST /api/backups`, `GET/DELETE /api/backups/{name}`, `POST /api/restore/preview`, `POST /api/restore/commit` |
 
@@ -141,6 +153,10 @@ Where the brief left something open, or could not be satisfied, this is what was
   created but the app does not manage its contents.
 - **Third-party adapters** need real export files to be trusted. See the table above and
   [`tests/fixtures/README.md`](tests/fixtures/README.md).
+- **AI import is not verified against the real OpenAI API**, only against stand-ins that follow its
+  published specification. Decisions specific to that feature are listed in `docs/AI_IMPORT.md`.
+- **Administrators are named in the app's Home Assistant configuration.** Ingress does not say
+  whether a user is a Home Assistant administrator, so the app cannot discover that by itself.
 - **Not verified on real hardware.** The image builds and runs on amd64, and refuses non-Ingress
   peers. It has not been installed on a Home Assistant Green, run through real Ingress, or built
   for aarch64 outside CI. The AppArmor profile in particular is untested.

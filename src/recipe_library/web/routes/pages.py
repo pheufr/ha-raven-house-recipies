@@ -29,6 +29,7 @@ from recipe_library.services.scaling import parse_number, scale_factor, scale_re
 from recipe_library.services.validation import is_date
 from recipe_library.web import forms
 from recipe_library.web.context import AppContext, get_context, get_identity, redirect, render
+from recipe_library.web.routes import ai_import
 from recipe_library.web.routes.api import restore_source, stage_restore_upload
 
 Record = dict[str, Any]
@@ -126,10 +127,13 @@ async def editor_operation(request: Request, context: Context) -> Response:
     operation = form.get("op")
     if isinstance(operation, str):
         forms.apply_operation(state, operation)
+    if state["import_job"]:
+        # The same editor is used to review an import; keep the reviewer on that page.
+        return ai_import.render_preview(request, state)
     return _editor(request, state)
 
 
-def _photo(form: FormData, limit: int) -> bytes | None:
+def uploaded_photo(form: FormData, limit: int) -> bytes | None:
     upload = form.get("photo")
     if not isinstance(upload, StarletteUploadFile) or not upload.filename:
         return None
@@ -137,7 +141,7 @@ def _photo(form: FormData, limit: int) -> bytes | None:
     return content or None
 
 
-def _attach_photo(context: AppContext, recipe: Record, content: bytes) -> None:
+def attach_photo(context: AppContext, recipe: Record, content: bytes) -> None:
     path = context.library.store_image(recipe["id"], content)
     media = dict(recipe.get("media") or {})
     media["primary_image"] = path
@@ -166,9 +170,9 @@ def _save_recipe(request: Request, form: FormData, recipe_id: str | None) -> Res
                 note.setdefault("author", identity.user_id)
     try:
         recipe.setdefault("id", str(uuid.uuid4()))
-        photo = _photo(form, context.settings.max_image_bytes)
+        photo = uploaded_photo(form, context.settings.max_image_bytes)
         if photo is not None:
-            _attach_photo(context, recipe, photo)
+            attach_photo(context, recipe, photo)
         if recipe_id is None:
             saved = library.create_recipe(recipe, identity)
             return redirect(request, f"recipes/{saved['id']}", "created")

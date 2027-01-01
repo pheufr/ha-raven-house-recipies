@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Review import{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Review before saving</h1>
+  <div class="actions">
+    {% if others %}<a class="button" href="import-recipe/jobs/{{ job.id }}">Other recipes in this source</a>{% endif %}
+    <form method="post" action="import-recipe/jobs/{{ job.id }}/cancel"
+          data-confirm="Cancel this import? Nothing from it will be saved.">
+      <button type="submit">Cancel import</button>
+    </form>
+  </div>
+</div>
+<p class="muted">From {{ job.source.page_title or job.source.label }}{% if draft.source_reference %} ({{ draft.source_reference }}){% endif %}.
+  {% if job.method == "structured-data" %}Taken from the page's own recipe data; no AI was used.
+  {% else %}Read by AI{% if job.model %} ({{ job.model }}){% endif %}. It can misread things, so check it against the source.{% endif %}
+  <strong>This recipe is not saved yet.</strong></p>
+
+{% if saved %}
+<p class="banner banner-ok" role="status">This recipe has already been imported.
+  <a href="recipes/{{ draft.saved_recipe_id }}">Open it</a>.</p>
+{% endif %}
+
+{% if draft.duplicates %}
+<section class="banner banner-warn" aria-labelledby="duplicates-heading">
+  <p id="duplicates-heading"><strong>You may already have this recipe.</strong> Saving will add a new one; it never replaces an existing recipe.</p>
+  <ul>
+    {% for match in draft.duplicates %}
+    <li><a href="recipes/{{ match.id }}" target="_blank" rel="noopener">{{ match.name }}</a>
+      ({{ (match.score * 100) | round | int }}% similar: {{ match.reasons | join(", ") }})</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="report-heading">
+  <h2 id="report-heading">Extraction report</h2>
+  <ul class="report-list">
+    {% for line in draft.report %}
+    <li class="report-{{ line.status }}">
+      <span class="badge {{ {"extracted": "badge-ok", "normalised": "badge-info", "uncertain": "badge-warn", "missing": ""}[line.status] }}">{{ {"extracted": "Extracted", "normalised": "Converted", "uncertain": "Check", "missing": "Not in source"}[line.status] }}</span>
+      <strong>{{ line.label }}:</strong> {{ line.detail }}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint"><span class="badge badge-ok">Extracted</span> is as the source gave it.
+    <span class="badge badge-info">Converted</span> was changed to metric by the app; the source wording is kept beside it.
+    <span class="badge badge-warn">Check</span> was unclear. Nothing has been guessed: what the source did not say is left empty.</p>
+</section>
+
+{% if needs_attention %}
+<div class="banner banner-warn" role="status">
+  <p><strong>Still needed before this can be saved:</strong></p>
+  <ul>
+    {% if field_notes.name %}<li>A recipe name.</li>{% endif %}
+    {% if field_notes.yield %}<li>How much it makes: {{ field_notes.yield.note }}.</li>{% endif %}
+    {% if not state.groups %}<li>At least one ingredient.</li>{% endif %}
+    {% if not state.sections %}<li>At least one step.</li>{% endif %}
+  </ul>
+</div>
+{% endif %}
+{% if issues %}
+<div class="banner banner-error" role="alert">
+  <p><strong>The recipe was not saved.</strong> Please fix the following:</p>
+  <ul>{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% set editor = {
+  "action": "import-recipe/jobs/" ~ job.id ~ "/recipes/" ~ index,
+  "submit_label": "Save recipe",
+  "cancel_href": "",
+  "import_job": job.id,
+  "import_index": index,
+  "keep_original_option": job.source.stored_files | length > 0 and job.source.kind != "text",
+} %}
+{% include "partials/editor_form.html" %}
+{% endblock %}

@@ -27,6 +27,14 @@ def test_app_is_ingress_only_with_private_data_storage() -> None:
     assert set(app["arch"]) == {"aarch64", "amd64"}
 
 
+def test_administrators_are_named_in_the_app_configuration_and_nobody_is_one_by_default() -> None:
+    app = config()
+    assert app["options"] == {"admin_users": []}
+    assert app["schema"] == {"admin_users": ["str"]}
+    translations = yaml.safe_load((APP_DIR / "translations" / "en.yaml").read_text())
+    assert set(translations["configuration"]) == set(app["schema"])
+
+
 def test_app_version_matches_the_python_package() -> None:
     assert config()["version"] == recipe_library.__version__
 

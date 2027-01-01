@@ -14,27 +14,47 @@ from fastapi.staticfiles import StaticFiles
 from recipe_library import __version__
 from recipe_library.config import Settings
 from recipe_library.ingress import IngressMiddleware
+from recipe_library.services.ai_import.extraction import AiImportService, ProviderFactory
+from recipe_library.services.ai_import.settings import AiSettingsStore
+from recipe_library.services.ai_import.url_fetcher import UrlFetcher
 from recipe_library.services.import_export.service import ImportExportService
 from recipe_library.services.library import LibraryService
 from recipe_library.services.validation import SchemaRegistry
 from recipe_library.web.context import AppContext, build_templates
 from recipe_library.web.errors import install_error_handlers
-from recipe_library.web.routes import api, pages
+from recipe_library.web.routes import admin_ai, ai_import, api, pages
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    ai_provider_factory: ProviderFactory | None = None,
+    url_fetcher: UrlFetcher | None = None,
+    ai_run_inline: bool = False,
+) -> FastAPI:
+    """Build the app. The keyword arguments let tests replace the AI provider and the web fetcher."""
     settings = settings or Settings.from_env()
     registry = SchemaRegistry(settings.schema_dir)
     library = LibraryService(settings, registry)
+    ai_settings = AiSettingsStore(settings)
+    ai_import_service = AiImportService(
+        library,
+        ai_settings,
+        provider_factory=ai_provider_factory,
+        fetcher=url_fetcher,
+        run_inline=ai_run_inline,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         library.open()
+        ai_import_service.recover()
         try:
             yield
         finally:
+            ai_import_service.close()
             library.close()
 
     # The interactive docs load assets from a CDN, which neither Ingress nor the CSP allows.
@@ -52,9 +72,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         library=library,
         transfers=ImportExportService(library),
         templates=build_templates(str(WEB_DIR / "templates")),
+        ai_settings=ai_settings,
+        ai_import=ai_import_service,
     )
     install_error_handlers(app)
     app.include_router(api.router)
+    app.include_router(admin_ai.router)
+    app.include_router(ai_import.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.add_middleware(IngressMiddleware, settings=settings)

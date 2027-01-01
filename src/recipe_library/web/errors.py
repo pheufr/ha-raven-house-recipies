@@ -9,10 +9,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from recipe_library.errors import (
     AlreadyExistsError,
     BadRequestError,
+    ForbiddenError,
     LibraryError,
     NotFoundError,
     RevisionConflict,
     StaleDocumentError,
+    UnauthenticatedError,
     UnsafePathError,
     UnsupportedError,
     ValidationFailed,
@@ -27,6 +29,10 @@ def _wants_json(request: Request) -> bool:
 def _status(error: LibraryError) -> int:
     if isinstance(error, NotFoundError):
         return 404
+    if isinstance(error, UnauthenticatedError):
+        return 401
+    if isinstance(error, ForbiddenError):
+        return 403
     if isinstance(error, ValidationFailed):
         return 422
     if isinstance(error, RevisionConflict | StaleDocumentError | AlreadyExistsError):

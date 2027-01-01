@@ -60,7 +60,8 @@ def create_via_form(client: TestClient, **overrides: str) -> str:
 
 
 @pytest.mark.parametrize(
-    "path", ["/", "/recipes", "/recipes/new", "/planner", "/shopping", "/import", "/settings"]
+    "path",
+    ["/", "/recipes", "/recipes/new", "/import-recipe", "/planner", "/shopping", "/import", "/settings"],
 )
 def test_every_page_uses_only_relative_urls(client: TestClient, make_recipe, path: str) -> None:
     client.post("/api/recipes", json=make_recipe())
