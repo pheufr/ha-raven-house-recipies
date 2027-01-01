@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ shopping_list.name }}{% endblock %}
+{% set hx = 'hx-target="#shopping-list" hx-select="#shopping-list" hx-swap="outerHTML"' | safe %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ shopping_list.name }}</h1>
+  <a class="button" href="shopping">All lists</a>
+</div>
+
+{% for warning in warnings %}<p class="banner banner-warn" role="alert">{{ warning }}</p>{% endfor %}
+
+<div id="shopping-list">
+  {# The page-level notice sits outside this region, so repeat it when only the region is swapped in. #}
+  {% if notice and is_htmx %}<p class="banner banner-warn" role="status">{{ notice }}</p>{% endif %}
+  {% if stale %}
+  <div class="banner banner-warn" role="status">
+    <p>This list may be out of date: {{ stale | join("; ") }}. A list is a snapshot and is not updated automatically.</p>
+    <form method="post" action="shopping/{{ shopping_list.id }}/regenerate"
+          data-confirm="Regenerate this list from the meal plan? Ticks and items you added by hand will be replaced.">
+      <button type="submit">Regenerate from the plan</button>
+    </form>
+  </div>
+  {% endif %}
+  <p class="muted">
+    {{ remaining }} of {{ items | length }} still to get.
+    {% if plan_name %}Created from the plan "{{ plan_name }}"{% if shopping_list.metadata.source_start_date or shopping_list.metadata.source_end_date %}
+    ({{ shopping_list.metadata.source_start_date or "start" }} to {{ shopping_list.metadata.source_end_date or "end" }}){% endif %}.{% endif %}
+  </p>
+
+  {% if items %}
+  <ul class="shopping-items">
+    {% for item in items %}
+    <li class="shopping-item{% if item.checked %} is-checked{% endif %}">
+      <form method="post" action="shopping/{{ shopping_list.id }}/items/{{ item.index }}/toggle"
+            hx-post="shopping/{{ shopping_list.id }}/items/{{ item.index }}/toggle" {{ hx }}>
+        <input type="hidden" name="expected_name" value="{{ item.name }}">
+        <button type="submit" class="tick" role="checkbox" aria-checked="{{ "true" if item.checked else "false" }}"
+                aria-label="{{ item.name }}">{{ "✓" if item.checked else "" }}</button>
+      </form>
+      <div class="shopping-item-body">
+        <span class="shopping-item-name">
+          {% if item | item_amount %}<span class="amount">{{ item | item_amount }}</span>{% endif %}
+          {{ item.name }}
+          {% if item.optional %}<span class="badge">optional</span>{% endif %}
+        </span>
+        {% if item.notes %}<span class="muted">{{ item.notes }}</span>{% endif %}
+        {% if item.aisle %}<span class="muted">Aisle: {{ item.aisle }}</span>{% endif %}
+        {% if item.recipes %}<span class="muted">For {{ item.recipes | join(", ") }}</span>{% endif %}
+        <details class="editor-more">
+          <summary>Edit</summary>
+          <form method="post" action="shopping/{{ shopping_list.id }}/items/{{ item.index }}" class="field-row"
+                hx-post="shopping/{{ shopping_list.id }}/items/{{ item.index }}" {{ hx }}>
+            <input type="hidden" name="expected_name" value="{{ item.name }}">
+            <label class="field field-narrow">Quantity
+              <input type="text" name="quantity" value="{{ item.quantity if item.quantity is defined else "" }}" inputmode="decimal">
+            </label>
+            <label class="field field-narrow">Unit
+              <input type="text" name="unit" value="{{ item.unit or "" }}">
+            </label>
+            <label class="field field-grow">Item
+              <input type="text" name="name" value="{{ item.name }}" required>
+            </label>
+            <label class="field">Aisle
+              <input type="text" name="aisle" value="{{ item.aisle or "" }}">
+            </label>
+            <label class="field">Note
+              <input type="text" name="notes" value="{{ item.notes or "" }}">
+            </label>
+            <button type="submit">Save</button>
+          </form>
+        </details>
+      </div>
+      <form method="post" action="shopping/{{ shopping_list.id }}/items/{{ item.index }}/delete"
+            hx-post="shopping/{{ shopping_list.id }}/items/{{ item.index }}/delete" {{ hx }}>
+        <input type="hidden" name="expected_name" value="{{ item.name }}">
+        <button type="submit" class="icon-button" aria-label="Remove {{ item.name }}">✕</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">This list is empty.</p>
+  {% endif %}
+
+  <form method="post" action="shopping/{{ shopping_list.id }}/items" class="field-row panel"
+        hx-post="shopping/{{ shopping_list.id }}/items" {{ hx }}>
+    <label class="field field-narrow">Quantity
+      <input type="text" name="quantity" inputmode="decimal">
+    </label>
+    <label class="field field-narrow">Unit
+      <input type="text" name="unit" placeholder="g, ml, ...">
+    </label>
+    <label class="field field-grow">Add an item
+      <input type="text" name="name" required>
+    </label>
+    <button type="submit" class="button-primary">Add</button>
+  </form>
+</div>
+
+<section aria-labelledby="manage-heading" class="panel">
+  <h2 id="manage-heading">Manage this list</h2>
+  <form method="post" action="shopping/{{ shopping_list.id }}/rename" class="field-row">
+    <label class="field">Name
+      <input type="text" name="name" value="{{ shopping_list.name }}" required>
+    </label>
+    <button type="submit">Rename</button>
+  </form>
+  <div class="actions">
+    {% if shopping_list.source_meal_plan_id and not stale %}
+    <form method="post" action="shopping/{{ shopping_list.id }}/regenerate"
+          data-confirm="Regenerate this list from the meal plan? Ticks and items you added by hand will be replaced.">
+      <button type="submit">Regenerate from the plan</button>
+    </form>
+    {% endif %}
+    <form method="post" action="shopping/{{ shopping_list.id }}/delete" data-confirm="Delete this shopping list? This cannot be undone.">
+      <button type="submit" class="button-danger">Delete list</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="{{ root }}">
+  <title>{% block title %}{% endblock %} · {{ library_name }}</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'>
+  {# Stops the browser asking the site root for /favicon.ico, which is outside the Ingress path. #}
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/app.css?v={{ app_version }}">
+  <script src="static/vendor/htmx.min.js?v=2.0.11" defer></script>
+  <script src="static/app.js?v={{ app_version }}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./">{{ library_name }}</a>
+    <nav aria-label="Main">
+      {% for key, href, text in [
+        ("home", "./", "Home"),
+        ("recipes", "recipes", "Recipes"),
+        ("planner", "planner", "Meal planner"),
+        ("shopping", "shopping", "Shopping"),
+        ("import", "import", "Import / export"),
+        ("settings", "settings", "Settings"),
+      ] %}
+      <a href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>{{ text }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <main>
+    {% if notice %}<p class="banner banner-ok" role="status">{{ notice }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    {% if identity %}
+    <span>Signed in through Home Assistant as <strong>{{ identity.label }}</strong></span>
+    {% else %}
+    <span>No Home Assistant user was supplied, so changes are saved without a name.</span>
+    {% endif %}
+    <span>Recipe Library {{ app_version }}</span>
+  </footer>
+</body>
+</html>

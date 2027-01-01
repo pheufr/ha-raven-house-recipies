@@ -1,0 +1,2 @@
+{# A stored UTC timestamp. app.js rewrites the text in the reader's own time zone. #}
+{% macro when(value) %}{% if value %}<time datetime="{{ value }}">{{ value | datetime }}</time>{% endif %}{% endmacro %}

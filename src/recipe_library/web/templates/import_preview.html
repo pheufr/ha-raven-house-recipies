@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Import preview{% endblock %}
+{% macro report(title, entries, kind="") %}
+{% if entries %}
+<details class="report"{% if kind == "error" %} open{% endif %}>
+  <summary>{{ title }} ({{ entries | length }})</summary>
+  <ul>{% for entry in entries %}<li>{{ entry }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<h1>Import preview</h1>
+<p><strong>{{ preview.filename }}</strong> read as {{ preview.adapter.name }}{% if preview.adapter.format_version %} {{ preview.adapter.format_version }}{% endif %}.
+  Nothing has been imported yet.</p>
+
+<dl class="facts">
+  <div><dt>Records</dt><dd>{{ preview.record_count }}</dd></div>
+  <div><dt>Ready to import</dt><dd>{{ preview.summary.importable }}</dd></div>
+  <div><dt>Possible duplicates</dt><dd>{{ preview.summary.duplicates }}</dd></div>
+  <div><dt>Cannot be imported</dt><dd>{{ preview.summary.invalid }}</dd></div>
+  <div><dt>Need review</dt><dd>{{ preview.summary.needs_review }}</dd></div>
+</dl>
+
+{{ report("Warnings", preview.warnings, "error") }}
+{{ report("Validation errors", preview.validation_errors, "error") }}
+{{ report("Quantities and fields to review", preview.review_flags) }}
+{{ report("Unit conversions", preview.conversions) }}
+{{ report("Missing media", preview.missing_media) }}
+{{ report("Fields with no equivalent (kept under extensions, not shown in the app)", preview.unmapped_fields) }}
+{{ report("Mapped fields", preview.mapped_fields) }}
+
+<form method="post" action="import/commit">
+  <input type="hidden" name="import_id" value="{{ preview.import_id }}">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Recipe</th><th scope="col">Status</th><th scope="col">What to do</th></tr></thead>
+      <tbody>
+        {% for record in preview.records %}
+        <tr>
+          <th scope="row">{{ record.name }}
+            {% if record.valid %}<span class="muted">{{ record.recipe.ingredients | map(attribute="items") | map("length") | sum }} ingredients</span>{% endif %}
+          </th>
+          <td>
+            {% if not record.valid %}
+            <span class="badge badge-error">Cannot import</span>
+            <ul class="issues">{% for error in record.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+            {% elif record.duplicates %}
+            <span class="badge badge-warn">Possible duplicate</span>
+            <ul class="issues">
+              {% for duplicate in record.duplicates %}
+              <li><a href="recipes/{{ duplicate.id }}" target="_blank" rel="noopener">{{ duplicate.name }}</a> ({{ duplicate.reason }})</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <span class="badge badge-ok">New</span>
+            {% endif %}
+            {% if record.review %}<span class="badge badge-warn">{{ record.review | length }} to review</span>{% endif %}
+          </td>
+          <td>
+            {% if record.actions %}
+            <label class="visually-hidden" for="decision-{{ record.index }}">What to do with {{ record.name }}</label>
+            <select id="decision-{{ record.index }}" name="decision_{{ record.index }}">
+              {% for action in record.actions %}
+              <option value="{{ action }}"{% if action == record.default_action %} selected{% endif %}>
+                {{ {"skip": "Skip", "import": "Import as a new recipe" if record.duplicates else "Import", "replace": "Replace the existing recipe (keeps its history)"}[action] }}
+              </option>
+              {% endfor %}
+            </select>
+            {% else %}
+            <span class="muted">Skipped</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Possible duplicates are skipped unless you choose otherwise. The original file is kept in the library
+    under <code>imports/originals</code>.</p>
+  <div class="form-actions">
+    <button type="submit" class="button-primary">Confirm import</button>
+    <a class="button" href="import">Cancel</a>
+  </div>
+</form>
+{% endblock %}

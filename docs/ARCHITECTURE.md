@@ -3,24 +3,28 @@
 ## Runtime
 FastAPI + Uvicorn on port 8099. Jinja2 + HTMX frontend. Canonical JSON under `/data/library`. Optional SQLite under `/data/cache` is disposable and rebuildable; it is never the source of truth. Backups under `/data/backups`.
 
-## Suggested repository
+## Repository
 ```text
 .github/copilot-instructions.md
+.github/workflows/          ci.yml, release.yml
 docs/
-schemas/
+schema/                     JSON Schemas (bundled into the package as recipe_library/schemas)
 src/recipe_library/
   main.py
   config.py
   ingress.py
+  errors.py
   models/
-  repositories/
+  repositories/             files.py, library.py, recipes.py, documents.py, search_index.py
   services/
     scaling.py
     shopping.py
     validation.py
+    library.py
+    health.py
     backup.py
     import_export/
-  web/routes/
+  web/routes/               api.py, pages.py
   web/templates/
   web/static/
 tests/
@@ -30,6 +34,8 @@ ha_app/recipe_library/
   run.sh
   DOCS.md
   apparmor.txt
+scripts/package_ha_app.py   assembles the self-contained app folder (dist/recipe_library/)
+requirements.txt            hash-locked runtime dependencies for the app image
 pyproject.toml
 README.md
 ```
@@ -55,7 +61,7 @@ name: Recipe Library
 version: "0.1.0"
 slug: recipe_library
 description: Shared household recipe library
-url: https://github.com/OWNER/REPOSITORY
+url: https://github.com/pheufr/ha-raven-house-recipies
 arch:
   - aarch64
   - amd64
@@ -71,12 +77,14 @@ map:
   - type: data
     read_only: false
 ```
-Confirm keys against the current Home Assistant app configuration reference before release. The `data` mapping is the app's private persistent storage. Do not map Home Assistant `/config`.
+These keys were checked against the Home Assistant app configuration reference in December 2026; confirm them again before each release. The `data` mapping is the app's private persistent storage. Do not map Home Assistant `/config`.
+
+Since Supervisor 2026.04 the `BUILD_FROM` build argument is no longer supplied, so the Dockerfile names and pins its base image (`ghcr.io/home-assistant/base-python`, published for aarch64 and amd64).
 
 ## Ingress security
-Listen on container port 8099. No host `ports` mapping. Reject requests unless direct peer is Supervisor proxy `172.30.32.2`. Trust `X-Remote-User-Id`, `X-Remote-User-Name`, `X-Remote-User-Display-Name` only from that peer. No separate login page. Use relative asset and navigation URLs. Read `X-Forwarded-Prefix` where supported; fall back to `X-Ingress-Path` for older supported versions, never apply both. Verify behaviour through real Ingress.
+Listen on container port 8099. No host `ports` mapping. Reject requests unless direct peer is Supervisor proxy `172.30.32.2`. The one exception is `GET /health` from the container's own loopback address, which the image health check uses. Trust `X-Remote-User-Id`, `X-Remote-User-Name`, `X-Remote-User-Display-Name` only from that peer. No separate login page. Use relative asset and navigation URLs. Read `X-Forwarded-Prefix` where supported; fall back to `X-Ingress-Path` for older supported versions, never apply both. Verify behaviour through real Ingress.
 
-## Suggested API
+## API
 GET /health
 GET /api/me
 GET/POST /api/recipes
@@ -95,8 +103,24 @@ GET /api/export/recipe/{uuid}
 GET /api/export/library.zip
 GET /api/settings/health
 
+Added while building, because the screens in the product specification need them:
+POST /api/recipes/{uuid}/image
+GET/DELETE /api/plans/{uuid}
+GET/DELETE /api/shopping-lists/{uuid}
+POST /api/shopping-lists/{uuid}/regenerate
+GET /api/import/formats
+POST /api/settings/reindex
+GET/POST /api/backups
+GET/DELETE /api/backups/{name}
+POST /api/restore/preview
+POST /api/restore/commit
+
 ## Write algorithm
 Validate schema; check expected revision; on stale revision return 409 and preserve conflict copy; write temporary sibling file; flush/fsync where practical; atomic replace; snapshot previous revision; update manifest/index. Validate every media path resolves inside library root.
+
+The expected revision of a recipe is the `metadata.revision` sent with the update. Conflict copies are kept under `history/recipes/<uuid>/conflicts/`. Meal plans and shopping lists have no revision field in their schemas; for those, `metadata.updated_at` is the concurrency token.
+
+The recipe files are the index of record: on every listing the app compares file sizes and modification times with the SQLite cache, re-reads what changed, and rewrites `library.json` if the set of recipes differs. Files edited or added outside the app are therefore picked up without a restart.
 
 ## Backups
 ZIP includes canonical files, media, schemas, manifest and export timestamp. Exclude cache/temp files. Restore previews and validates everything before confirmation. Never delete current library until restore validation succeeds. Recommend an off-device backup as well.

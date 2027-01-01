@@ -1,0 +1,62 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": "Example Kitchen"
+    },
+    {
+      "@type": ["Recipe", "NewsArticle"],
+      "name": "Lemon drizzle loaf",
+      "description": "A sharp, sticky loaf cake.",
+      "url": "https://example.org/recipes/lemon-drizzle-loaf",
+      "image": "https://example.org/images/lemon-drizzle.jpg",
+      "author": {"@type": "Person", "name": "Robin Baker"},
+      "publisher": {"@type": "Organization", "name": "Example Kitchen"},
+      "datePublished": "2024-03-01",
+      "recipeYield": "1 loaf",
+      "prepTime": "PT20M",
+      "cookTime": "PT45M",
+      "totalTime": "PT1H5M",
+      "recipeCategory": "Dessert",
+      "recipeCuisine": "British",
+      "keywords": "cake, lemon, teatime",
+      "suitableForDiet": "https://schema.org/VegetarianDiet",
+      "recipeIngredient": [
+        "225 g unsalted butter, softened",
+        "225g caster sugar",
+        "4 eggs",
+        "1 1/2 cups self-raising flour",
+        "2-3 tbsp lemon juice",
+        "1 tsp baking powder",
+        "a pinch of salt",
+        "icing sugar, to taste"
+      ],
+      "recipeInstructions": [
+        {
+          "@type": "HowToSection",
+          "name": "Cake",
+          "itemListElement": [
+            {"@type": "HowToStep", "text": "Beat the butter and sugar until pale."},
+            {"@type": "HowToStep", "text": "Fold in the eggs and flour, then bake."}
+          ]
+        },
+        {
+          "@type": "HowToSection",
+          "name": "Drizzle",
+          "itemListElement": [
+            {"@type": "HowToStep", "text": "Mix the lemon juice with icing sugar and pour over the warm cake."}
+          ]
+        }
+      ],
+      "nutrition": {
+        "@type": "NutritionInformation",
+        "calories": "320 kcal",
+        "fatContent": "16 g",
+        "sugarContent": "24.5 g",
+        "sodiumContent": "120 mg"
+      },
+      "aggregateRating": {"@type": "AggregateRating", "ratingValue": 4.8, "ratingCount": 12}
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Meal planner{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Meal planner</h1>
+</div>
+
+{% if not plan %}
+<p class="empty">There is no meal plan yet. Create one to start planning.</p>
+{% else %}
+<div class="toolbar">
+  <form method="get" action="planner" class="inline-form">
+    <label>Plan
+      <select name="plan">
+        {% for option in plans %}<option value="{{ option.id }}"{% if option.id == plan.id %} selected{% endif %}>{{ option.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <input type="hidden" name="date" value="{{ anchor }}">
+    <input type="hidden" name="view" value="{{ view }}">
+    <button type="submit">Show</button>
+  </form>
+  <div class="segmented" role="group" aria-label="View">
+    <a href="planner?plan={{ plan.id }}&amp;date={{ anchor }}&amp;view=week"{% if view == "week" %} aria-current="true"{% endif %}>Week</a>
+    <a href="planner?plan={{ plan.id }}&amp;date={{ anchor }}&amp;view=list"{% if view == "list" %} aria-current="true"{% endif %}>List</a>
+  </div>
+</div>
+
+{% if view == "week" %}
+<nav class="week-nav" aria-label="Week">
+  <a class="button" href="planner?plan={{ plan.id }}&amp;date={{ previous_week }}&amp;view=week">← Previous</a>
+  <strong>{{ week_start | weekday }} to {{ week_end | weekday }}</strong>
+  <a class="button" href="planner?plan={{ plan.id }}&amp;date={{ today }}&amp;view=week">This week</a>
+  <a class="button" href="planner?plan={{ plan.id }}&amp;date={{ next_week }}&amp;view=week">Next →</a>
+</nav>
+{% endif %}
+
+<div class="plan-days{% if view == "list" %} plan-days-list{% endif %}">
+  {% for day in days %}
+  <section class="plan-day{% if day.date == today %} plan-day-today{% endif %}">
+    <h2>{{ day.date | weekday }}</h2>
+    {% if day.entries %}
+    <ul class="plan-entries">
+      {% for entry in day.entries %}
+      <li>
+        <span class="badge">{{ entry.meal | label }}</span>
+        {% if entry.recipe_id and not entry.missing %}
+        <a href="recipes/{{ entry.recipe_id }}{% if entry.servings %}?servings={{ entry.servings }}{% endif %}">{{ entry.title }}</a>
+        {% else %}
+        <span>{{ entry.title }}</span>{% if entry.missing %} <span class="badge badge-warn">recipe missing</span>{% endif %}
+        {% endif %}
+        {% if entry.servings %}<span class="muted">for {{ entry.servings }}</span>{% endif %}
+        {% if entry.notes %}<span class="muted">- {{ entry.notes }}</span>{% endif %}
+        <form method="post" action="planner/{{ plan.id }}/entries/{{ entry.index }}/delete" class="inline-form">
+          <input type="hidden" name="date" value="{{ entry.date }}">
+          <input type="hidden" name="meal" value="{{ entry.meal }}">
+          <input type="hidden" name="view" value="{{ view }}">
+          <button type="submit" class="icon-button" aria-label="Remove {{ entry.title }} from {{ entry.date }}">✕</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nothing planned.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <p class="empty">This plan has no entries yet.</p>
+  {% endfor %}
+</div>
+
+<section aria-labelledby="add-entry-heading" class="panel">
+  <h2 id="add-entry-heading">Add a meal</h2>
+  <form method="post" action="planner/{{ plan.id }}/entries" class="field-row">
+    <input type="hidden" name="view" value="{{ view }}">
+    <label class="field">Date
+      <input type="date" name="date" value="{{ anchor }}" required>
+    </label>
+    <label class="field">Meal
+      <select name="meal">
+        {% for meal in choices.meals %}<option value="{{ meal }}"{% if meal == "dinner" %} selected{% endif %}>{{ meal | label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field field-grow">Recipe
+      <select name="recipe_id">
+        <option value="">No recipe (use the box on the right)</option>
+        {% for recipe in recipes %}<option value="{{ recipe.id }}">{{ recipe.name }} (makes {{ recipe["yield"] | yield_text }})</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field field-narrow">Servings <span class="hint">blank = as written</span>
+      <input type="text" name="servings" inputmode="decimal">
+    </label>
+    <label class="field">Or something else
+      <input type="text" name="title_override" placeholder="Leftovers, eating out">
+    </label>
+    <label class="field">Note
+      <input type="text" name="notes">
+    </label>
+    <button type="submit" class="button-primary">Add to plan</button>
+  </form>
+</section>
+
+<section aria-labelledby="shop-heading" class="panel">
+  <h2 id="shop-heading">Shopping list for this plan</h2>
+  <form method="post" action="shopping" class="field-row">
+    <input type="hidden" name="plan_id" value="{{ plan.id }}">
+    <label class="field">From
+      <input type="date" name="start_date" value="{{ week_start }}">
+    </label>
+    <label class="field">To
+      <input type="date" name="end_date" value="{{ week_end }}">
+    </label>
+    <button type="submit">Create shopping list</button>
+  </form>
+  <p class="hint">Ingredients are scaled to the planned servings. Leave the dates empty to include the whole plan.</p>
+</section>
+{% endif %}
+
+<section aria-labelledby="plans-heading" class="panel">
+  <h2 id="plans-heading">Plans</h2>
+  <form method="post" action="planner/plans" class="field-row">
+    <label class="field">New plan name
+      <input type="text" name="name" placeholder="Household meal plan" required>
+    </label>
+    <button type="submit">Create plan</button>
+  </form>
+  {% if plan %}
+  <form method="post" action="planner/{{ plan.id }}/rename" class="field-row">
+    <label class="field">Rename "{{ plan.name }}"
+      <input type="text" name="name" value="{{ plan.name }}" required>
+    </label>
+    <button type="submit">Rename</button>
+  </form>
+  <form method="post" action="planner/{{ plan.id }}/delete" data-confirm="Delete the plan “{{ plan.name }}” and all its entries? This cannot be undone.">
+    <button type="submit" class="button-danger">Delete this plan</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

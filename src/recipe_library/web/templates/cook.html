@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Cooking: {{ recipe.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ recipe.name }}</h1>
+  <a class="button" href="recipes/{{ recipe.id }}">Leave cooking mode</a>
+</div>
+<p class="muted">Making {{ scaled["yield"] | yield_text }}.</p>
+
+<details class="cook-ingredients">
+  <summary>All ingredients</summary>
+  {% include "partials/ingredients.html" %}
+</details>
+
+<div class="cook" data-cook>
+  <p class="cook-progress" data-cook-progress aria-live="polite"></p>
+  <ol class="cook-steps">
+    {% for step in steps %}
+    <li class="cook-step" data-cook-step>
+      {% if step.section %}<p class="cook-section">{{ step.section }}</p>{% endif %}
+      <p class="cook-text">{{ step.text }}</p>
+      {% if step.temperature_c is defined %}<p class="cook-temperature">{{ step.temperature_c }} °C</p>{% endif %}
+      {% if step.ingredients %}
+      <ul class="cook-uses">
+        {% for item in step.ingredients %}<li>{{ item.amount }} {{ item.name }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if step.equipment %}<p class="muted">You need: {{ step.equipment | join(", ") }}</p>{% endif %}
+      {% if step.image | media_url %}<img class="step-photo" src="{{ step.image | media_url }}" alt="">{% endif %}
+      {% if step.tip %}<p class="tip">Tip: {{ step.tip }}</p>{% endif %}
+      {% if step.timer_seconds is defined %}
+      <div class="timer" data-timer="{{ step.timer_seconds }}">
+        <output class="timer-display" data-timer-display aria-live="off">{{ "%d:%02d" | format(step.timer_seconds // 60, step.timer_seconds % 60) }}</output>
+        <button type="button" data-timer-start>Start</button>
+        <button type="button" data-timer-pause hidden>Pause</button>
+        <button type="button" data-timer-reset>Reset</button>
+        <span class="timer-status" data-timer-status role="status"></span>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="cook-nav">
+    <button type="button" data-cook-previous>Previous</button>
+    <button type="button" class="button-primary" data-cook-next>Next</button>
+  </div>
+</div>
+{% endblock %}

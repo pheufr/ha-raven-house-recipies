@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import when %}
+{% block title %}Shopping lists{% endblock %}
+{% block content %}
+<h1>Shopping lists</h1>
+
+{% if lists %}
+<ul class="list-index">
+  {% for shopping_list in lists %}
+  {% set total = shopping_list["items"] | length %}
+  {% set done = shopping_list["items"] | selectattr("checked") | list | length %}
+  <li>
+    <a href="shopping/{{ shopping_list.id }}">{{ shopping_list.name }}</a>
+    <span class="muted">{{ done }} of {{ total }} ticked · updated {{ when(shopping_list.metadata.updated_at) }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No shopping lists yet.</p>
+{% endif %}
+
+<section aria-labelledby="from-plan-heading" class="panel">
+  <h2 id="from-plan-heading">Create from a meal plan</h2>
+  {% if plans %}
+  <form method="post" action="shopping" class="field-row">
+    <label class="field">Meal plan
+      <select name="plan_id" required>
+        {% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field">From
+      <input type="date" name="start_date" value="{{ week_start }}">
+    </label>
+    <label class="field">To
+      <input type="date" name="end_date" value="{{ week_end }}">
+    </label>
+    <label class="field">Name <span class="hint">optional</span>
+      <input type="text" name="name">
+    </label>
+    <button type="submit" class="button-primary">Create list</button>
+  </form>
+  <p class="hint">The list is a snapshot. If recipes or the plan change later, regenerate it from the list page.</p>
+  {% else %}
+  <p class="muted">Create a meal plan in the <a href="planner">meal planner</a> first.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="blank-heading" class="panel">
+  <h2 id="blank-heading">Start an empty list</h2>
+  <form method="post" action="shopping" class="field-row">
+    <label class="field">Name
+      <input type="text" name="name" placeholder="Shopping list" required>
+    </label>
+    <button type="submit">Create empty list</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,80 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "recipe-library"
+dynamic = ["version"]
+description = "Shared, file-based household recipe library packaged as a Home Assistant app"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170",
+    "jinja2>=3.1.6",
+    "jsonschema>=4.26",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx2>=2.18",
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "pyyaml>=6.0",
+    "ruff>=0.17",
+    "types-jsonschema>=4.26",
+    "types-PyYAML>=6.0",
+]
+
+[project.scripts]
+recipe-library = "recipe_library.main:run"
+
+[tool.hatch.version]
+path = "src/recipe_library/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/recipe_library"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"schema" = "recipe_library/schemas"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "schema", "README.md", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "PTH", "RUF", "S"]
+ignore = [
+    "S101",  # assert is idiomatic in tests and for narrowing
+    "B008",  # FastAPI dependency declarations in defaults
+    "RUF001",  # typographic characters in user-facing text are intentional
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PTH"]
+"scripts/**" = ["S603", "S607"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "scripts"]
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["recipe_library"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85

@@ -1,0 +1,36 @@
+#include <tunables/global>
+
+profile recipe_library flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  # Capabilities
+  file,
+  signal (send) set=(kill,term,int,hup,cont),
+
+  # The web server listens for the Supervisor Ingress proxy. No outbound connections are made.
+  network inet stream,
+  network inet6 stream,
+
+  # S6-Overlay
+  /init ix,
+  /bin/** ix,
+  /usr/bin/** ix,
+  /run/{s6,s6-rc*,service}/** ix,
+  /package/** ix,
+  /command/** ix,
+  /etc/s6-overlay/** rwix,
+  /run/{,**} rwk,
+  /dev/tty rw,
+
+  # Bashio
+  /usr/lib/bashio/** ix,
+  /tmp/** rwk,
+
+  # Start script and the Python runtime
+  /run.sh rix,
+  /usr/local/bin/** rix,
+  /usr/local/lib/** mr,
+
+  # The library, backups and the SQLite cache (which needs file locks)
+  /data/** rwk,
+}

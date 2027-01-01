@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<h1>{{ library_name }}</h1>
+<form class="search" method="get" action="recipes" role="search">
+  <label class="visually-hidden" for="home-search">Search recipes</label>
+  <input id="home-search" type="search" name="q" placeholder="Search by name, ingredient or description" autocomplete="off">
+  <button type="submit">Search</button>
+</form>
+
+<section aria-labelledby="shortcuts-heading">
+  <h2 id="shortcuts-heading">Shortcuts</h2>
+  <ul class="shortcuts">
+    <li><a class="button button-primary" href="recipes/new">New recipe</a></li>
+    <li><a class="button" href="recipes">All recipes ({{ total }})</a></li>
+    <li><a class="button" href="planner">Meal planner</a></li>
+    <li><a class="button" href="shopping">Shopping lists</a></li>
+    <li><a class="button" href="import">Import / export</a></li>
+  </ul>
+</section>
+
+<section aria-labelledby="recent-heading">
+  <h2 id="recent-heading">Recently updated</h2>
+  {% if recent %}
+  {% with recipes = recent %}{% include "partials/recipe_cards.html" %}{% endwith %}
+  {% else %}
+  <p class="empty">No recipes yet. <a href="recipes/new">Add your first recipe</a> or <a href="import">import some</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,15 +1,150 @@
-# Recipe Library — Copilot Build Kit
+# Recipe Library
 
-A detailed implementation brief for a shared, file-based household recipe application packaged as a Home Assistant OS app for Home Assistant Green.
+A shared, file-based household recipe library packaged as a Home Assistant OS app for Home
+Assistant Green. Everyone in the household opens it through Home Assistant Ingress and can read
+and edit the same recipes, meal plans and shopping lists. The library itself is a folder of plain
+JSON files and photos, not a database.
 
-## Use with GitHub Copilot
-1. Create a GitHub repository.
-2. Copy this kit into its root.
-3. Open it in VS Code with GitHub Copilot Agent mode.
-4. Ask Copilot:
+This repository started as a design brief (the documents in [`docs/`](docs/) and the schemas in
+[`schema/`](schema/)). It now contains the application built to that brief.
 
-> Read `.github/copilot-instructions.md` and all documents in `docs/`. Implement milestone M0 only. Create the repository skeleton, validate all schemas, create the Home Assistant app skeleton and health endpoint, and add tests and CI. Do not implement later milestones yet. Run tests and report changed files, limitations and next steps.
+## What is in it
 
-5. Review M0 before asking Copilot to implement M1, then proceed milestone by milestone.
+- **Recipes**: structured metric ingredients, ordered steps with timers and temperatures, photos,
+  notes, nutrition, dietary flags, source attribution. Search, filter and sort.
+- **Scaling** that multiplies numbers and leaves written amounts ("a handful", "2 cups") alone.
+- **Cooking mode**: one step at a time with timers.
+- **Revision-aware saving**: a stale edit gets a 409, is kept as a conflict copy and never
+  overwrites someone else's work. Every replaced revision is snapshotted.
+- **Meal planner** and **shopping lists** generated from a plan, adding quantities up only when
+  the ingredient and units are compatible.
+- **Import / export** with a preview step, duplicate detection and honest per-format capabilities.
+- **Backup and restore** of the whole library as a ZIP, validated in full before anything is replaced.
+- **Ingress security**: only the Supervisor proxy (`172.30.32.2`) is served; user identity is
+  taken only from its headers; all URLs are relative.
 
-This kit is a design/build brief, not a finished runnable application. Third-party import/export adapters require real fixture files and testing.
+User-facing documentation is in [`ha_app/recipe_library/DOCS.md`](ha_app/recipe_library/DOCS.md).
+
+## Install on Home Assistant
+
+See [`docs/INSTALL_HOME_ASSISTANT.md`](docs/INSTALL_HOME_ASSISTANT.md). In short:
+
+```sh
+python scripts/package_ha_app.py        # writes dist/recipe_library/
+```
+
+then copy the contents of `dist/recipe_library/` to `local_apps/recipe_library/` on the device and
+install the app from the local app store.
+
+## Develop
+
+Requires Python 3.12 or newer.
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+
+ruff check . && ruff format --check .
+mypy
+pytest --cov
+```
+
+Run it locally, outside Home Assistant:
+
+```sh
+RECIPE_LIBRARY_DATA_DIR=.dev-data \
+RECIPE_LIBRARY_HOST=127.0.0.1 \
+RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS=1 \
+python -m recipe_library
+# open http://127.0.0.1:8099/
+```
+
+`RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS` is for development only. It lets any peer connect, and it
+never makes identity or prefix headers trusted, so edits made this way are saved without a name.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RECIPE_LIBRARY_DATA_DIR` | `/data` | Holds `library/`, `cache/` and `backups/`. |
+| `RECIPE_LIBRARY_HOST` / `RECIPE_LIBRARY_PORT` | `0.0.0.0` / `8099` | Listen address. |
+| `RECIPE_LIBRARY_TRUSTED_PROXIES` | `172.30.32.2` | Comma-separated peers that are served and whose headers are trusted. |
+| `RECIPE_LIBRARY_ALLOW_UNTRUSTED_PEERS` | off | Development only, see above. |
+| `RECIPE_LIBRARY_SCHEMA_DIR` | bundled | Where the JSON Schemas are read from. |
+
+## Layout
+
+```text
+docs/                     product spec, architecture, import/export contract, install notes
+schema/                   JSON Schemas for recipes, meal plans, shopping lists and the manifest
+src/recipe_library/
+  main.py  config.py  ingress.py  errors.py
+  models/                 request and query models
+  repositories/           atomic file storage, manifest, SQLite search index (a disposable cache)
+  services/               validation, scaling, shopping, library, health, backup, import_export/
+  web/                    routes (api.py, pages.py), Jinja2 templates, static assets (HTMX vendored)
+tests/
+ha_app/recipe_library/    config.yaml, Dockerfile, run.sh, DOCS.md, apparmor.txt
+scripts/package_ha_app.py builds the self-contained app folder Home Assistant installs
+requirements.txt          hash-locked runtime dependencies used by the app image
+```
+
+Regenerate the lock file after changing dependencies in `pyproject.toml` (add `--upgrade` to
+move every pin to the newest release):
+
+```sh
+uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.13 -o requirements.txt
+```
+
+## API
+
+JSON API under `/api` (OpenAPI document at `/api/openapi.json`); `GET /health` for liveness.
+
+| Area | Endpoints |
+| --- | --- |
+| Identity | `GET /api/me` |
+| Recipes | `GET/POST /api/recipes`, `GET/PUT /api/recipes/{id}`, `POST …/archive`, `POST …/restore`, `POST …/scale-preview`, `POST …/image` |
+| Meal plans | `GET/POST /api/plans`, `GET/PUT/DELETE /api/plans/{id}` |
+| Shopping lists | `GET/POST /api/shopping-lists`, `GET/PUT/DELETE /api/shopping-lists/{id}`, `POST /api/shopping-lists/from-plan`, `POST …/{id}/regenerate` |
+| Import / export | `GET /api/import/formats`, `POST /api/import/preview`, `POST /api/import/commit`, `GET /api/export/recipe/{id}?format=canonical\|zip\|schema-org`, `GET /api/export/library.zip` |
+| Settings | `GET /api/settings/health`, `POST /api/settings/reindex`, `GET/POST /api/backups`, `GET/DELETE /api/backups/{name}`, `POST /api/restore/preview`, `POST /api/restore/commit` |
+
+`PUT /api/recipes/{id}` must carry the `metadata.revision` the edit was based on. Plans and
+shopping lists use `metadata.updated_at` the same way.
+
+## Import and export formats
+
+| Format | Import | Export | Status |
+| --- | --- | --- | --- |
+| Canonical JSON, recipe ZIP, library ZIP | Yes | Yes | Lossless. |
+| Schema.org Recipe JSON-LD | Yes | Yes | Interoperability projection; omits household metadata. |
+| Mealie 3.33.0 recipe JSON / bulk-export ZIP | Yes | No | Written from Mealie's published recipe model. **Not verified against a real export**; tested only with hand-built fixtures. |
+| Paprika | No | No | Refused: no verified format or real export available. |
+| Recipe Keeper | No | No | Refused: no documented contract. |
+
+## Decisions and known gaps
+
+Where the brief left something open, or could not be satisfied, this is what was done:
+
+- **`.github/copilot-instructions.md` and the milestone list** referred to by the original README
+  were not in the repository. The whole specification was implemented in one pass, and a
+  `copilot-instructions.md` describing the project as built was added.
+- **Schemas stay in `schema/`**, where they were committed, rather than `schemas/` as the
+  architecture document suggests. They are bundled into the Python package at build time.
+- **Ingredient `notes`** is listed in the product spec but was missing from the recipe schema
+  (which forbids unknown ingredient fields). An optional `notes` string was added to the schema.
+- **Shopping list identity.** The spec says to aggregate on canonical ingredient identity. Most
+  recipes have no `ingredient_id`, so ingredients without one are matched on their exact name and
+  size instead (ignoring case). An ingredient with an id is never merged with one without.
+- **Planned servings** are interpreted in the recipe's own yield unit: 2 planned "servings" of a
+  recipe that yields 1 loaf means 2 loaves.
+- **Delete** exists for meal plans, shopping lists and device backups. Recipes can only be archived.
+- **Canonical ingredient records** (`ingredients/`) have no schema in the brief, so the folder is
+  created but the app does not manage its contents.
+- **Third-party adapters** need real export files to be trusted. See the table above and
+  [`tests/fixtures/README.md`](tests/fixtures/README.md).
+- **Not verified on real hardware.** The image builds and runs on amd64, and refuses non-Ingress
+  peers. It has not been installed on a Home Assistant Green, run through real Ingress, or built
+  for aarch64 outside CI. The AppArmor profile in particular is untested.
+- **No licence file** was part of the brief, so none was added.
+
+Third-party code: [htmx](https://htmx.org) 2.0.11 (Zero-Clause BSD) is vendored in
+`src/recipe_library/web/static/vendor/` so the app works offline.
