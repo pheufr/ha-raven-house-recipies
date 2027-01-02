@@ -1,7 +1,7 @@
 name: Recipe Library
 # The latest PUBLISHED version. Written only by the release workflow, after the image for it is
 # available on GHCR; never edit it by hand. "0.0.0" means nothing has been published yet.
-version: "0.0.0"
+version: "0.3.0"
 slug: recipe_library
 description: Shared household recipe library
 url: https://github.com/pheufr/ha-raven-house-recipies
