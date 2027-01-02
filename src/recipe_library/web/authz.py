@@ -1,9 +1,14 @@
 """Who may administer the app, and proof that an administrative request was meant.
 
-Ingress tells the app who the user is but not whether they are a Home Assistant administrator.
-Application administrators are therefore named in the app's Home Assistant configuration
-(`admin_users`), which only Home Assistant administrators can edit. Entries are matched against
-the user id or user name that the Ingress proxy asserts, never against anything the browser sends.
+Home Assistant administrators are application administrators. Ingress reports the groups of the
+signed-in user, and the administrator group counts once the app has confirmed that the running
+Supervisor sets that header itself (see `recipe_library.supervisor`).
+
+Other users can be made application administrators by naming them in the app's Home Assistant
+configuration (`admin_users`), which only Home Assistant administrators can edit. Entries are
+matched against the user id or user name that the Ingress proxy asserts.
+
+Nothing the browser sends is ever used to decide either.
 """
 
 from __future__ import annotations
@@ -12,6 +17,7 @@ import contextlib
 import hashlib
 import hmac
 import secrets
+from collections.abc import Callable
 
 from fastapi import Request
 
@@ -19,6 +25,7 @@ from recipe_library.config import Settings
 from recipe_library.errors import ForbiddenError, UnauthenticatedError
 from recipe_library.ingress import Identity
 from recipe_library.repositories.files import read_json
+from recipe_library.supervisor import HA_ADMIN_GROUP
 
 
 def _fold(value: str) -> str:
@@ -37,12 +44,14 @@ def configured_admins(settings: Settings) -> set[str]:
     return admins
 
 
-def is_admin(settings: Settings, identity: Identity | None) -> bool:
+def is_admin(settings: Settings, identity: Identity | None, groups_trusted: Callable[[], bool]) -> bool:
     if identity is None:
         return False
     admins = configured_admins(settings)
     # The display name is deliberately not considered: users can change their own.
-    return _fold(identity.user_id) in admins or bool(identity.username and _fold(identity.username) in admins)
+    if _fold(identity.user_id) in admins or (identity.username and _fold(identity.username) in admins):
+        return True
+    return HA_ADMIN_GROUP in identity.groups and groups_trusted()
 
 
 def _csrf_secret(settings: Settings) -> bytes:
@@ -67,12 +76,12 @@ def csrf_token(settings: Settings, identity: Identity) -> str:
 
 def require_admin(request: Request) -> Identity:
     """Dependency for administrative routes. Identity comes only from the trusted Ingress headers."""
-    settings: Settings = request.app.state.context.settings
+    context = request.app.state.context
     identity: Identity | None = getattr(request.state, "identity", None)
     if identity is None:
         raise UnauthenticatedError("Administration needs a signed-in Home Assistant user.")
-    if not is_admin(settings, identity):
-        raise ForbiddenError("Only administrators of this app can see or change these settings.")
+    if not is_admin(context.settings, identity, context.ha_groups_trusted):
+        raise ForbiddenError("Only Home Assistant administrators can see or change these settings.")
     return identity
 
 

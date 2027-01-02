@@ -1,6 +1,6 @@
 # AI-assisted recipe import
 
-How the feature is built. User-facing documentation is in `ha_app/recipe_library/DOCS.md`.
+How the feature is built. User-facing documentation is in `recipe_library/DOCS.md`.
 
 ## Pipeline
 
@@ -60,11 +60,20 @@ Error text from the provider is redacted before it is logged or shown.
 
 ## Administration and credentials
 
-- **Who is an administrator.** Ingress identifies the user but not their Home Assistant role.
-  Administrators are listed in the app's Home Assistant configuration (`admin_users`, read from
-  `/data/options.json`), which only Home Assistant administrators can edit. Entries match the
-  Ingress user id or user name, never the display name. `RECIPE_LIBRARY_ADMIN_USERS` adds entries
-  for development.
+- **Who is an administrator.** Every Home Assistant administrator. Supervisor's Ingress proxy
+  reports the signed-in user's Home Assistant groups in `X-Remote-User-Groups` and discards any
+  value the browser sent under that name; the app treats `system-admin` (which Supervisor also
+  adds for the owner) as administrator. Supervisor versions before 2026.10.4 neither set nor
+  strip that header, so a browser could forge it. The app therefore believes the header only after
+  confirming the Supervisor version (`recipe_library/supervisor.py`: `GET /info` on the app's own
+  Supervisor socket, or over the network with `SUPERVISOR_TOKEN`). If the version is older or
+  cannot be read, the header is ignored, a warning is logged and the question is asked again
+  five minutes later. A user whose administrator rights are removed in Home Assistant stops being
+  an app administrator as soon as Supervisor stops reporting the group.
+- **Additional administrators** can be listed in the app's Home Assistant configuration
+  (`admin_users`, read from `/data/options.json`), which only Home Assistant administrators can
+  edit. Entries match the Ingress user id or user name, never the display name. This works on
+  any Supervisor version. `RECIPE_LIBRARY_ADMIN_USERS` adds entries for development.
 - **Authorisation.** `web/authz.py::require_admin` guards every route in `web/routes/admin_ai.py`:
   no identity gives 401, a non-administrator 403.
 - **CSRF.** The Ingress middleware already refuses cross-site writes. Administrative changes also

@@ -1,16 +1,23 @@
 name: CI
 
 on:
-  push:
-    branches: [master, main]
   pull_request:
+  workflow_dispatch:
+  # Pushes to the default branch are checked by the release workflow, which calls this one and
+  # publishes only if it passes. Triggering on push here as well would run everything twice.
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to check. Empty means the ref that triggered the workflow.
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -22,6 +29,8 @@ jobs:
         python: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -36,6 +45,8 @@ jobs:
         run: mypy
       - name: Schema meta-validation
         run: pytest tests/test_schemas.py
+      - name: Home Assistant app configuration and release rules
+        run: pytest tests/test_ha_app.py tests/test_release.py
       - name: Tests with coverage
         run: pytest --cov --cov-report=term-missing --cov-report=xml
       - uses: actions/upload-artifact@v4
@@ -49,6 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -64,6 +77,7 @@ jobs:
         run: |
           python -m pip install pip-audit
           pip-audit --requirement requirements.txt --require-hashes --disable-pip
+          pip-audit --requirement requirements-build.txt --require-hashes --disable-pip
 
   docker:
     name: App image (${{ matrix.platform }})
@@ -74,27 +88,25 @@ jobs:
         platform: [linux/amd64, linux/arm64]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - name: Package the app folder
-        run: |
-          python -m pip install uv
-          python scripts/package_ha_app.py
+          ref: ${{ inputs.ref }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build
+      - name: Build from the repository, as a release does
         uses: docker/build-push-action@v6
         with:
-          context: dist/recipe_library
+          context: .
+          file: recipe_library/Dockerfile
           platforms: ${{ matrix.platform }}
           build-args: BUILD_VERSION=ci
           load: true
           tags: recipe-library:ci
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,scope=${{ matrix.platform }},mode=max
       - name: Container answers its health check and refuses everyone but Ingress
         run: |
           docker run --detach --name app --platform ${{ matrix.platform }} --volume "$PWD/.ci-data:/data" recipe-library:ci
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if docker exec app python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/health', timeout=4)"; then
               healthy=yes; break
             fi
@@ -104,3 +116,11 @@ jobs:
           test "${healthy:-no}" = yes
           address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' app)
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address:8099/")" = 403
+      - name: Data written by the app survives replacing the container
+        run: |
+          docker exec app test -f /data/library/library.json
+          before=$(docker exec app cat /data/library/library.json | sha256sum)
+          docker rm --force app
+          docker run --detach --name app --platform ${{ matrix.platform }} --volume "$PWD/.ci-data:/data" recipe-library:ci
+          sleep 10
+          test "$before" = "$(docker exec app cat /data/library/library.json | sha256sum)"

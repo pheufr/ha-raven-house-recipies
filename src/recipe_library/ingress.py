@@ -19,6 +19,7 @@ _PREFIX = re.compile(r"^(/[A-Za-z0-9._~-]+)+$")
 _USER_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _HEX32 = re.compile(r"^[0-9a-fA-F]{32}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_GROUP = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (
@@ -38,6 +39,8 @@ class Identity:
     user_id: str
     username: str | None = None
     display_name: str | None = None
+    # Home Assistant group ids, such as "system-admin". Empty when Supervisor did not say.
+    groups: frozenset[str] = frozenset()
 
     @property
     def label(self) -> str:
@@ -65,6 +68,11 @@ def parse_identity(headers: Mapping[str, str]) -> Identity | None:
         user_id=user_id,
         username=_clean_text(headers.get("x-remote-user-name")),
         display_name=_clean_text(headers.get("x-remote-user-display-name")),
+        groups=frozenset(
+            group
+            for group in (part.strip() for part in headers.get("x-remote-user-groups", "").split(","))
+            if _GROUP.match(group)
+        ),
     )
 
 

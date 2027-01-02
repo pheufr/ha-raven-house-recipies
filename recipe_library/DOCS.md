@@ -91,12 +91,18 @@ and correct. **Nothing is saved until you press Save.**
 
 ### Setting it up (administrators)
 
-1. **Choose who may administer the app.** In Home Assistant open the app's **Configuration** tab
-   and add the Home Assistant user name or user ID of each administrator under **Administrators**.
-   Only Home Assistant administrators can edit that tab. Save and restart the app.
-2. Open the app as one of those users. An **Administration** link appears in the menu.
-3. Paste your **OpenAI API key**, press **Save key**, then **Test connection**.
-4. Tick **AI import enabled** and save.
+1. Open the app as a Home Assistant administrator. An **Administration** link appears in the menu.
+2. Paste your **OpenAI API key**, press **Save key**, then **Test connection**.
+3. Tick **AI import enabled** and save.
+
+Every Home Assistant administrator is an administrator of this app; there is nothing to set up.
+To let someone who is not a Home Assistant administrator manage the AI settings as well, open the
+app's **Configuration** tab in Home Assistant, add their Home Assistant user name or user ID under
+**Additional administrators**, save and restart the app.
+
+If the **Administration** link is missing for a Home Assistant administrator, update Home Assistant:
+the app learns who is an administrator from Supervisor 2026.10.4 or later. The app's log says so
+when this is the reason. Naming the user under **Additional administrators** works on any version.
 
 You can replace or remove the key, change the model, and set the largest upload, the most PDF pages
 and the request timeout on the same page. Changes take effect immediately. Removing the key turns AI
@@ -120,7 +126,8 @@ import off; the rest of the app is unaffected.
   proxy. It has no port mapping; do not add one and do not port-forward to it. Use your existing
   secure Home Assistant remote access.
 - All household users can edit all records and import recipes. There is no per-record ownership or
-  approval. Only the administrators named in the app's configuration can see or change AI settings.
+  approval. Only Home Assistant administrators, and any additional administrators named in the
+  app's configuration, can see or change AI settings.
 - When importing from a web address the app fetches that page itself. It refuses addresses on your
   home network, on the device, or otherwise not on the public internet, including via redirects.
 
@@ -142,7 +149,9 @@ import off; the rest of the app is unaffected.
 
 ## Updating
 
-A locally installed app does not update itself. To update, build a new package from the source
-repository (`python scripts/package_ha_app.py`), replace the contents of
-`local_apps/recipe_library/` with it, then reload the app store in Home Assistant so it notices
-the new version and update (or rebuild) the app from its page. Your data in `/data` is kept.
+Refresh the Recipe Library repository in Home Assistant. When a new version is shown, select
+**Update**. Home Assistant downloads the new version; nothing is built on your device.
+
+Everything in `/data` is kept across updates and restarts: recipes, meal plans, shopping lists,
+photos, import originals, backups, settings and the stored OpenAI key. Take a Home Assistant backup
+before a major release. What changed in each version is on the app's Changelog tab.

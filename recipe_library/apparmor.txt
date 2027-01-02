@@ -14,6 +14,10 @@ profile recipe_library flags=(attach_disconnected,mediate_deleted) {
   network inet6 stream,
   network inet dgram,
   network inet6 dgram,
+  # Local sockets: the web server's own event loop, and Supervisor's per-app socket under /run,
+  # which the app asks for the Supervisor version.
+  network unix stream,
+  network unix dgram,
 
   # S6-Overlay
   /init ix,

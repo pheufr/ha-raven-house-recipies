@@ -29,13 +29,18 @@ src/recipe_library/
   web/templates/
   web/static/
 tests/
-ha_app/recipe_library/
-  config.yaml
-  Dockerfile
+repository.yaml             makes the repository a Home Assistant app repository
+recipe_library/             the Home Assistant app
+  config.yaml               carries `image:` and the latest published `version`
+  Dockerfile                builds from the repository root; used by CI and releases
   run.sh
   DOCS.md
+  CHANGELOG.md
+  translations/
   apparmor.txt
-scripts/package_ha_app.py   assembles the self-contained app folder (dist/recipe_library/)
+scripts/ha_release.py       release rules: what to release and as which version, published-image check
+scripts/package_ha_app.py   development only: a folder Home Assistant can build locally
+requirements-build.txt      hash-locked build tools for the image's build stage
 requirements.txt            hash-locked runtime dependencies for the app image
 pyproject.toml
 README.md
@@ -88,7 +93,7 @@ schema:
   admin_users:
     - str
 ```
-`admin_users` names the Home Assistant users who may manage the AI integration. Only Home Assistant administrators can edit app configuration.
+Home Assistant administrators may manage the AI integration; `admin_users` names any other users who may as well. Only Home Assistant administrators can edit app configuration. How administrators are recognised is described in `docs/AI_IMPORT.md`.
 
 The app makes outbound connections only for recipe import: to web pages a user asks to import, and to the OpenAI API when an administrator has configured it.
 These keys were checked against the Home Assistant app configuration reference in December 2026; confirm them again before each release. The `data` mapping is the app's private persistent storage. Do not map Home Assistant `/config`.
@@ -149,4 +154,7 @@ The recipe files are the index of record: on every listing the app compares file
 ZIP includes canonical files, media, schemas, manifest and export timestamp. Exclude cache/temp files. Restore previews and validates everything before confirmation. Never delete current library until restore validation succeeds. Recommend an off-device backup as well.
 
 ## CI
-Ruff, type checking, pytest/coverage, schema meta-validation, multi-architecture Docker build checks and dependency scanning.
+Ruff, type checking, pytest/coverage, schema meta-validation, Home Assistant app configuration and release-rule checks, dependency scanning, and for each architecture a build of the image, a run of the container, and a check that data survives replacing it.
+
+## Deployment
+Home Assistant installs the app from this repository and pulls a pre-built multi-architecture image, `ghcr.io/pheufr/recipe-library:<version>`. Every push to the default branch that changes the app is released automatically: the release workflow chooses the version, publishes that image, and only afterwards commits the version into `recipe_library/config.yaml`, tags it and creates the GitHub release; see `docs/RELEASING.md`. The app keeps all state under `/data` and changes no stored file at start-up, so replacing the container is all an update does.
